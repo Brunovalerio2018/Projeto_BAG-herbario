@@ -7,8 +7,9 @@ import { AuthController } from './auth.controller';
 
 import { JwtAuthGuard } from './jwt-auth.guard';
 import { JwtStrategy } from './jwt.strategy';
-import { UsuariosModule } from 'src/usuarios/usuarios.modele';
+
 import { AuthService } from './auth.services';
+import { UsuariosModule } from '../usuarios/usuarios.modele';
 
 @Module({
   imports: [

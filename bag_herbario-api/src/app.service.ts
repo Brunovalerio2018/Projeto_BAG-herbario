@@ -26,7 +26,7 @@ export class AppService implements OnApplicationBootstrap {
       [
         '-NoExit',
         '-Command',
-        `Set-Location -LiteralPath '${frontendPath}'; npm run dev`,
+        `Set-Location -LiteralPath '${frontendPath}'; npm run dev -- --host --port 5174`,
       ],
       {
         detached: true,

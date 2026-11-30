@@ -1,4 +1,5 @@
-import { LoginPage } from '../pages/LoginPage';
+import LoginPage from "../pages/loginpage";
+
 
 export type StackRota = 'login';
 

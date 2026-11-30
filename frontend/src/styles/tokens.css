@@ -1,0 +1,22 @@
+:root {
+  --bh-bg-app: #eef2f6;
+  --bh-bg-surface: #ffffff;
+  --bh-bg-subtle: #f8fafc;
+
+  --bh-brand-primary: #145338;
+  --bh-brand-primary-hover: #1b6947;
+  --bh-brand-active: #218257;
+  --bh-brand-accent: #187049;
+  --bh-brand-accent-hover: #125839;
+  --bh-brand-emblem: #0b4f8a;
+
+  --bh-text-primary: #0f172a;
+  --bh-text-secondary: #475569;
+  --bh-text-muted: #64748b;
+
+  --bh-border-subtle: #e2e8f0;
+  --bh-border-strong: #cbd5e1;
+
+  --bh-font-sans: system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
+  --bh-font-mono: ui-monospace, Consolas, monospace;
+}
