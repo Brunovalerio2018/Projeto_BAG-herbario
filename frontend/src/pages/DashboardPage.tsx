@@ -1,4 +1,4 @@
-import { useState, type FormEvent } from 'react';
+import { type FormEvent, useState } from 'react';
 import { type ModuloAtivo } from '../types/herbario';
 
 type AbaPlanta =
@@ -26,31 +26,31 @@ const KPIS = [
     label: 'Plantas Registradas',
     valor: '12.458',
     icone: '🌿',
-    tom: 'text-emerald-700 bg-emerald-50',
+    tom: 'text-emerald-700 bg-emerald-50 border-emerald-100',
   },
   {
     label: 'Documentos Cadastrados',
     valor: '24.893',
     icone: '📄',
-    tom: 'text-emerald-700 bg-emerald-50',
+    tom: 'text-emerald-700 bg-emerald-50 border-emerald-100',
   },
   {
     label: 'Fotos e Imagens',
     valor: '18.732',
     icone: '🖼️',
-    tom: 'text-teal-700 bg-teal-50',
+    tom: 'text-teal-700 bg-teal-50 border-teal-100',
   },
   {
     label: 'Acessos do BAG',
     valor: '6.215',
     icone: '🧬',
-    tom: 'text-amber-700 bg-amber-50',
+    tom: 'text-amber-700 bg-amber-50 border-amber-100',
   },
   {
     label: 'Pesquisadores',
     valor: '147',
     icone: '👥',
-    tom: 'text-green-800 bg-green-100',
+    tom: 'text-green-800 bg-green-100/80 border-green-200',
   },
 ];
 
@@ -72,32 +72,133 @@ const ARQUIVOS_RELACIONADOS = [
     meta: '2,4 MB',
     badge: 'PDF',
     cor: 'bg-red-100 text-red-700',
+    destino: 'documentos' as ModuloAtivo,
   },
   {
     nome: 'Planilha de Caracterização.xlsx',
     meta: '156 KB',
     badge: 'XLSX',
     cor: 'bg-emerald-100 text-emerald-800',
+    destino: 'planilhas' as ModuloAtivo,
   },
   {
     nome: 'Fotos da Coleta (18 imagens)',
     meta: '12,8 MB',
     badge: 'IMG',
     cor: 'bg-sky-100 text-sky-800',
+    destino: 'fotografias' as ModuloAtivo,
   },
   {
     nome: 'Relatório Técnico.pdf',
     meta: '3,1 MB',
     badge: 'PDF',
     cor: 'bg-red-100 text-red-700',
+    destino: 'relatorios' as ModuloAtivo,
   },
   {
     nome: 'Artigo Cientifico.docx',
     meta: '842 KB',
     badge: 'DOCX',
     cor: 'bg-blue-100 text-blue-800',
+    destino: 'documentos' as ModuloAtivo,
   },
 ];
+
+const LINHA_DO_TEMPO = [
+  {
+    data: '15/08/2020 - 14:30',
+    evento: 'Registro da planta no BAG',
+    corPonto: 'bg-emerald-500 ring-emerald-500/20',
+  },
+  {
+    data: '16/08/2020 - 09:20',
+    evento: 'Inclusão de fotos e documentos',
+    corPonto: 'bg-sky-500 ring-sky-500/20',
+  },
+  {
+    data: '18/08/2020 - 11:15',
+    evento: 'Atualização da identificação',
+    corPonto: 'bg-amber-500 ring-amber-500/20',
+  },
+  {
+    data: '20/08/2020 - 16:45',
+    evento: 'Vinculação com o Herbário',
+    corPonto: 'bg-emerald-700 ring-emerald-700/20',
+  },
+];
+
+const PLANILHAS_OFICIAIS = [
+  {
+    titulo: 'Ficha de Registro do BAG',
+    subtitulo: 'Modelo oficial • Atualizado em 2024',
+  },
+  {
+    titulo: 'Ficha de Coleta do Herbário',
+    subtitulo: 'Modelo oficial • Atualizado em 2024',
+  },
+  {
+    titulo: 'Planilha de Caracterização',
+    subtitulo: 'Modelo oficial • Atualizado em 2024',
+  },
+];
+
+const MENSAGENS_INICIAIS: MensagemChat[] = [
+  {
+    id: 'm-1',
+    autor: 'usuario',
+    texto:
+      'Quais são os dados principais da Paspalum notatum registrada no BAG?',
+    hora: '10:24',
+  },
+  {
+    id: 'm-2',
+    autor: 'assistente',
+    texto:
+      'A Paspalum notatum Flüggé (Grama-forquilha, família Poaceae) está registrada sob o código BRA-4587 no BAG de Forrageiras, com coleta em Bagé - RS (-31.3297, -54.1056), registro em 15/08/2020 e 12 arquivos relacionados.',
+    hora: '10:24',
+  },
+];
+
+const RESUMO_ABAS: Record<
+  Exclude<AbaPlanta, 'geral'>,
+  { titulo: string; descricao: string; modulo: ModuloAtivo; acao: string }
+> = {
+  documentos: {
+    titulo: 'Documentos Vinculados (12)',
+    descricao:
+      'Fichas de identificação, relatórios técnicos, artigos e documentos digitalizados associados ao acesso BRA-4587.',
+    modulo: 'documentos',
+    acao: 'Abrir Central de Documentos →',
+  },
+  fotos: {
+    titulo: 'Fotografias do Espécime (18)',
+    descricao:
+      'Imagens de campo, inflorescências, folhas, sementes e exsicatas vinculadas à Paspalum notatum.',
+    modulo: 'fotografias',
+    acao: 'Abrir Galeria de Fotografias →',
+  },
+  coletas: {
+    titulo: 'Registros de Coleta (3)',
+    descricao:
+      'Eventos de coleta georreferenciados em Bagé - RS (-31.3297, -54.1056) com responsáveis e datas.',
+    modulo: 'pesquisa',
+    acao: 'Consultar Coletas na Pesquisa Avançada →',
+  },
+  relacionamentos: {
+    titulo: 'Relacionamentos Taxonômicos e BAG',
+    descricao:
+      'Vínculos entre acesso BRA-4587, família Poaceae, coleção BAG de Forrageiras e exsicatas do Herbário.',
+    modulo: 'bag',
+    acao: 'Ver Detalhes no BAG →',
+  },
+  historico: {
+    titulo: 'Histórico de Auditoria e Alterações',
+    descricao:
+      'Registro cronológico de cadastros, atualizações de identificação, downloads e consultas no acervo.',
+    modulo: 'relatorios',
+    acao: 'Ver Relatórios e Auditoria →',
+  },
+};
 
 export function DashboardPage({
   termoBusca = '',
@@ -107,8 +208,13 @@ export function DashboardPage({
   const [perguntaIa, setPerguntaIa] = useState('');
   const [mensagensExtra, setMensagensExtra] = useState<MensagemChat[]>([]);
   const [ampliarImagem, setAmpliarImagem] = useState(false);
+  const [menuMaisAberto, setMenuMaisAberto] = useState(false);
+  const [feedbackAcao, setFeedbackAcao] = useState('');
+
+  const mensagensChat = [...MENSAGENS_INICIAIS, ...mensagensExtra];
 
   function navegar(modulo: ModuloAtivo) {
+    setMenuMaisAberto(false);
     onSelecionarModulo?.(modulo);
   }
 
@@ -141,9 +247,9 @@ export function DashboardPage({
   }
 
   return (
-    <div className="space-y-4">
+    <div className="space-y-3.5">
       {termoBusca.trim() && (
-        <div className="bh-panel px-4 py-2.5 flex items-center justify-between gap-2 text-xs">
+        <div className="bh-panel px-4 py-2 flex flex-wrap items-center justify-between gap-2 text-xs">
           <span className="text-[var(--bh-text-secondary)]">
             Filtro ativo na busca:{' '}
             <strong className="text-[var(--bh-text-primary)]">
@@ -160,12 +266,28 @@ export function DashboardPage({
         </div>
       )}
 
-      {/* 1. Linha de KPIs */}
-      <section className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-5 gap-3">
+      {feedbackAcao && (
+        <div className="bh-panel px-4 py-2 flex items-center justify-between gap-2 text-xs border border-emerald-200 bg-emerald-50/70">
+          <span className="text-emerald-900 font-medium">{feedbackAcao}</span>
+          <button
+            type="button"
+            onClick={() => setFeedbackAcao('')}
+            className="text-emerald-700 font-semibold hover:underline cursor-pointer"
+          >
+            Fechar
+          </button>
+        </div>
+      )}
+
+      {/* 1. Faixa de KPIs */}
+      <section
+        aria-label="Indicadores gerais"
+        className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-3"
+      >
         {KPIS.map((item) => (
           <div key={item.label} className="bh-kpi-card">
             <div
-              className={`w-11 h-11 rounded-xl flex items-center justify-center text-xl shrink-0 ${item.tom}`}
+              className={`w-11 h-11 rounded-xl border flex items-center justify-center text-xl shrink-0 ${item.tom}`}
             >
               {item.icone}
             </div>
@@ -181,11 +303,12 @@ export function DashboardPage({
         ))}
       </section>
 
-      {/* 2. Grade Principal: Detalhes + Arquivos + Assistente IA */}
-      <section className="grid grid-cols-1 xl:grid-cols-12 gap-4 items-start">
-        <div className="xl:col-span-8 space-y-4">
+      {/* 2. Grade Principal */}
+      <section className="grid grid-cols-1 xl:grid-cols-12 gap-3.5 items-stretch">
+        <div className="xl:col-span-8 flex flex-col gap-3.5 min-w-0">
+          {/* Card Detalhes da Planta */}
           <div className="bh-panel p-4">
-            <div className="flex flex-wrap items-center justify-between gap-2 pb-3 mb-4 border-b border-[var(--bh-border-subtle)]">
+            <div className="flex flex-wrap items-center justify-between gap-2 pb-3 mb-3.5 border-b border-[var(--bh-border-subtle)]">
               <div className="flex items-center gap-2">
                 <span className="text-[var(--bh-brand-accent)] text-base">
                   🌱
@@ -195,61 +318,99 @@ export function DashboardPage({
                 </h2>
               </div>
 
-              <div className="flex flex-wrap items-center gap-2 text-xs font-semibold">
+              <div className="relative flex flex-wrap items-center gap-2 text-xs font-semibold">
                 <button
                   type="button"
                   onClick={() => navegar('herbario')}
-                  className="px-3 py-1.5 rounded-lg bg-[#1d7a50] hover:bg-[#16613f] text-white transition cursor-pointer"
+                  className="bh-btn bh-btn-sm bh-btn-primary"
                 >
                   ✎ Editar
                 </button>
                 <button
                   type="button"
                   onClick={() => window.print()}
-                  className="px-3 py-1.5 rounded-lg bg-[#0b74b8] hover:bg-[#095d94] text-white transition cursor-pointer"
+                  className="bh-btn bh-btn-sm bh-btn-info"
                 >
                   🖨 Imprimir
                 </button>
                 <button
                   type="button"
-                  onClick={() => navegar('planilhas')}
-                  className="px-3 py-1.5 rounded-lg bg-[#1982c4] hover:bg-[#14699e] text-white transition cursor-pointer"
+                  onClick={() => {
+                    setFeedbackAcao(
+                      'Preparando exportação em PDF da ficha de Paspalum notatum (BRA-4587)...',
+                    );
+                    navegar('planilhas');
+                  }}
+                  className="bh-btn bh-btn-sm bh-btn-info"
                 >
                   ⬇ Baixar PDF
                 </button>
                 <button
                   type="button"
-                  onClick={() => navegar('documentos')}
-                  className="px-3 py-1.5 rounded-lg border border-[var(--bh-border-strong)] bg-[var(--bh-bg-surface)] hover:bg-[var(--bh-bg-hover)] text-[var(--bh-text-secondary)] transition cursor-pointer"
+                  onClick={() => setMenuMaisAberto((prev) => !prev)}
+                  className="bh-btn bh-btn-sm bh-btn-secondary"
                 >
                   Mais Opções ▾
                 </button>
+
+                {menuMaisAberto && (
+                  <div className="absolute right-0 top-9 z-20 w-44 rounded-xl border border-[var(--bh-border-subtle)] bg-[var(--bh-bg-surface)] shadow-lg py-1 text-left">
+                    <button
+                      type="button"
+                      onClick={() => navegar('documentos')}
+                      className="w-full px-3 py-2 text-xs text-[var(--bh-text-secondary)] hover:bg-[var(--bh-bg-hover)] text-left cursor-pointer"
+                    >
+                      📄 Ver documentos
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => navegar('fotografias')}
+                      className="w-full px-3 py-2 text-xs text-[var(--bh-text-secondary)] hover:bg-[var(--bh-bg-hover)] text-left cursor-pointer"
+                    >
+                      📷 Galeria de fotos
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => navegar('relatorios')}
+                      className="w-full px-3 py-2 text-xs text-[var(--bh-text-secondary)] hover:bg-[var(--bh-bg-hover)] text-left cursor-pointer"
+                    >
+                      📑 Exportar relatório
+                    </button>
+                  </div>
+                )}
               </div>
             </div>
 
-            <div className="grid grid-cols-1 lg:grid-cols-12 gap-4">
+            <div className="grid grid-cols-1 lg:grid-cols-12 gap-3.5 items-start">
+              {/* Espaço reservado para imagem do espécime */}
               <div className="lg:col-span-4">
                 <div
-                  className={`relative rounded-xl overflow-hidden border border-[var(--bh-border-subtle)] bg-emerald-950/5 transition-all ${
-                    ampliarImagem ? 'aspect-square' : 'aspect-[4/3]'
+                  className={`relative rounded-xl overflow-hidden border border-emerald-900/15 bg-gradient-to-br from-emerald-800 via-green-700 to-lime-800 transition-all ${
+                    ampliarImagem ? 'aspect-square' : 'aspect-[4/3.2]'
                   }`}
                 >
-                  <div className="w-full h-full bg-gradient-to-br from-emerald-700 via-lime-700 to-emerald-900 flex flex-col items-center justify-center text-emerald-50 text-xs font-semibold px-3 text-center">
-                    <span>Imagem do Espécime</span>
-                    <span className="italic text-[11px] text-emerald-200 mt-1">
-                      Paspalum notatum (BRA-4587)
+                  <div className="w-full h-full flex flex-col items-center justify-center text-emerald-50 text-center px-3 pb-7">
+                    <span className="text-2xl mb-1" aria-hidden="true">
+                      🌾
+                    </span>
+                    <span className="text-xs font-bold tracking-tight">
+                      Espécime em Destaque
+                    </span>
+                    <span className="italic text-[11px] text-emerald-200 mt-0.5">
+                      Paspalum notatum • BRA-4587
                     </span>
                   </div>
                   <button
                     type="button"
                     onClick={() => setAmpliarImagem((prev) => !prev)}
-                    className="absolute bottom-2.5 left-2.5 bg-slate-900/85 hover:bg-slate-900 text-white text-[11px] font-medium px-2.5 py-1 rounded-md transition cursor-pointer"
+                    className="absolute bottom-2.5 left-2.5 bg-slate-900/80 hover:bg-slate-900 text-white text-[11px] font-medium px-2.5 py-1 rounded-md transition cursor-pointer"
                   >
                     {ampliarImagem ? '↙ Reduzir imagem' : '🔍 Ampliar imagem'}
                   </button>
                 </div>
               </div>
 
+              {/* Tabela de atributos da planta */}
               <div className="lg:col-span-4 divide-y divide-slate-100 text-xs">
                 {FICHA_PLANTA.map((linha) => (
                   <div
@@ -278,6 +439,7 @@ export function DashboardPage({
                 </div>
               </div>
 
+              {/* Arquivos Relacionados (12) */}
               <div className="lg:col-span-4 bg-[var(--bh-bg-subtle)] border border-[var(--bh-border-subtle)] rounded-xl p-3">
                 <div className="flex items-center justify-between mb-2.5">
                   <h3 className="text-xs font-bold text-[var(--bh-text-primary)] flex items-center gap-1.5">
@@ -286,7 +448,7 @@ export function DashboardPage({
                   </h3>
                 </div>
 
-                <ul className="space-y-2">
+                <ul className="space-y-1.5">
                   {ARQUIVOS_RELACIONADOS.map((arq) => (
                     <li
                       key={arq.nome}
@@ -298,7 +460,7 @@ export function DashboardPage({
                         >
                           {arq.badge}
                         </span>
-                        <div className="truncate">
+                        <div className="min-w-0">
                           <p className="font-semibold text-[var(--bh-text-primary)] truncate">
                             {arq.nome}
                           </p>
@@ -309,9 +471,9 @@ export function DashboardPage({
                       </div>
                       <button
                         type="button"
-                        onClick={() => navegar('documentos')}
-                        title={`Baixar ${arq.nome}`}
-                        aria-label={`Baixar ${arq.nome}`}
+                        onClick={() => navegar(arq.destino)}
+                        title={`Abrir ${arq.nome}`}
+                        aria-label={`Abrir ${arq.nome}`}
                         className="text-sky-700 hover:text-sky-900 font-bold px-1 cursor-pointer shrink-0"
                       >
                         ⬇
@@ -323,12 +485,12 @@ export function DashboardPage({
             </div>
           </div>
 
-          {/* 3. Abas + Linha do Tempo / Mapa / Planilhas Oficiais */}
-          <div className="bh-panel p-4">
+          {/* Card de Abas + Linha do Tempo / Mapa de Coleta / Planilhas Oficiais */}
+          <div className="bh-panel p-4 flex-1 flex flex-col justify-between">
             <div
               role="tablist"
               aria-label="Seções do espécime"
-              className="flex flex-wrap gap-1 border-b border-[var(--bh-border-subtle)] mb-4"
+              className="flex flex-wrap gap-1 border-b border-[var(--bh-border-subtle)] mb-3.5"
             >
               {(
                 [
@@ -355,285 +517,190 @@ export function DashboardPage({
               ))}
             </div>
 
-            <div className="grid grid-cols-1 md:grid-cols-3 gap-3.5">
-              <div className="rounded-xl border border-[var(--bh-border-subtle)] bg-[var(--bh-bg-subtle)] p-3">
-                <h3 className="text-xs font-bold text-[var(--bh-text-primary)] mb-3">
-                  Linha do Tempo
-                </h3>
-                <ol className="space-y-2.5 text-xs border-l-2 border-emerald-500 ml-1.5 pl-3">
-                  <li>
-                    <p className="font-semibold text-[var(--bh-text-primary)]">
-                      15/08/2020 - 14:30
-                    </p>
-                    <p className="text-[var(--bh-text-muted)]">
-                      Registro da planta no BAG
-                    </p>
-                  </li>
-                  <li>
-                    <p className="font-semibold text-[var(--bh-text-primary)]">
-                      16/08/2020 - 09:20
-                    </p>
-                    <p className="text-[var(--bh-text-muted)]">
-                      Inclusão de fotos e documentos
-                    </p>
-                  </li>
-                  <li>
-                    <p className="font-semibold text-[var(--bh-text-primary)]">
-                      18/08/2020 - 11:15
-                    </p>
-                    <p className="text-[var(--bh-text-muted)]">
-                      Atualização da identificação
-                    </p>
-                  </li>
-                  <li>
-                    <p className="font-semibold text-[var(--bh-text-primary)]">
-                      20/08/2020 - 16:45
-                    </p>
-                    <p className="text-[var(--bh-text-muted)]">
-                      Vinculação com o Herbário
-                    </p>
-                  </li>
-                </ol>
-              </div>
+            {abaAtiva === 'geral' ? (
+              <div className="grid grid-cols-1 md:grid-cols-3 gap-3.5">
+                {/* Linha do Tempo */}
+                <div className="rounded-xl border border-[var(--bh-border-subtle)] bg-[var(--bh-bg-subtle)] p-3">
+                  <h3 className="text-xs font-bold text-[var(--bh-text-primary)] mb-3">
+                    Linha do Tempo
+                  </h3>
+                  <ol className="relative space-y-2.5 text-xs border-l-2 border-slate-200 ml-1.5 pl-3.5">
+                    {LINHA_DO_TEMPO.map((item) => (
+                      <li key={item.data} className="relative">
+                        <span
+                          className={`w-2.5 h-2.5 rounded-full ring-4 absolute -left-[1.18rem] top-1 ${item.corPonto}`}
+                        />
+                        <p className="text-[10px] font-semibold text-[var(--bh-text-muted)] tabular-nums">
+                          {item.data}
+                        </p>
+                        <p className="font-semibold text-[var(--bh-text-primary)]">
+                          {item.evento}
+                        </p>
+                      </li>
+                    ))}
+                  </ol>
+                </div>
 
-              <div className="rounded-xl border border-[var(--bh-border-subtle)] bg-[var(--bh-bg-subtle)] p-3 flex flex-col justify-between">
-                <h3 className="text-xs font-bold text-[var(--bh-text-primary)] mb-2">
-                  Mapa de Coleta
-                </h3>
-                <div className="relative flex-1 min-h-36 rounded-lg overflow-hidden bg-gradient-to-br from-emerald-900 via-green-800 to-lime-900 flex items-center justify-center">
-                  <span className="w-4 h-4 rounded-full bg-emerald-400 ring-4 ring-emerald-400/35" />
+                {/* Mapa de Coleta */}
+                <div className="rounded-xl border border-[var(--bh-border-subtle)] bg-[var(--bh-bg-subtle)] p-3 flex flex-col justify-between">
+                  <div>
+                    <h3 className="text-xs font-bold text-[var(--bh-text-primary)] mb-2">
+                      Mapa de Coleta
+                    </h3>
+                    <div className="h-32 rounded-lg border border-slate-200 bg-gradient-to-br from-emerald-50 via-teal-50/70 to-sky-50 flex flex-col items-center justify-center text-center p-3">
+                      <span className="text-lg mb-1" aria-hidden="true">
+                        📍
+                      </span>
+                      <p className="text-xs font-bold text-[var(--bh-text-primary)]">
+                        Bagé - RS
+                      </p>
+                      <p className="text-[11px] text-[var(--bh-text-muted)] tabular-nums mt-0.5">
+                        Lat: -31.3297 • Lon: -54.1056
+                      </p>
+                      <span className="mt-2 inline-block text-[10px] font-semibold px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-800">
+                        Ponto de Coleta BAG
+                      </span>
+                    </div>
+                  </div>
                   <button
                     type="button"
                     onClick={() => navegar('pesquisa')}
-                    className="absolute bottom-2 right-2 bg-[var(--bh-bg-surface)]/95 hover:bg-[var(--bh-bg-surface)] text-[var(--bh-text-primary)] text-[11px] font-semibold px-2.5 py-1 rounded shadow transition cursor-pointer"
+                    className="mt-2.5 text-[11px] font-semibold text-[var(--bh-brand-accent)] hover:underline text-left cursor-pointer"
                   >
-                    Ver mapa completo
+                    Ver coordenadas na pesquisa →
                   </button>
                 </div>
-              </div>
 
-              <div className="rounded-xl border border-[var(--bh-border-subtle)] bg-[var(--bh-bg-subtle)] p-3 space-y-2">
-                <h3 className="text-xs font-bold text-[var(--bh-text-primary)] mb-2">
-                  Planilhas Oficiais
-                </h3>
-                {[
-                  'Ficha de Registro do BAG',
-                  'Ficha de Coleta do Herbário',
-                  'Planilha de Caracterização',
-                ].map((titulo) => (
-                  <div
-                    key={titulo}
-                    className="flex items-center justify-between gap-2 bg-[var(--bh-bg-surface)] border border-[var(--bh-border-subtle)] rounded-lg px-2.5 py-2 text-xs"
-                  >
-                    <div className="min-w-0">
-                      <p className="font-semibold text-[var(--bh-text-primary)] truncate">
-                        {titulo}
-                      </p>
-                      <p className="text-[10px] text-[var(--bh-text-muted)]">
-                        Modelo oficial • Atualizado em 2024
-                      </p>
-                    </div>
-                    <button
-                      type="button"
-                      onClick={() => navegar('planilhas')}
-                      className="shrink-0 bg-[#1d7a50] hover:bg-[#16613f] text-white text-[11px] font-semibold px-2.5 py-1 rounded transition cursor-pointer"
-                    >
-                      ⬇ Baixar
-                    </button>
+                {/* Planilhas Oficiais */}
+                <div className="rounded-xl border border-[var(--bh-border-subtle)] bg-[var(--bh-bg-subtle)] p-3 flex flex-col justify-between">
+                  <div>
+                    <h3 className="text-xs font-bold text-[var(--bh-text-primary)] mb-2.5">
+                      Planilhas Oficiais
+                    </h3>
+                    <ul className="space-y-2">
+                      {PLANILHAS_OFICIAIS.map((plan) => (
+                        <li
+                          key={plan.titulo}
+                          className="flex items-center justify-between gap-2 rounded-lg bg-[var(--bh-bg-surface)] border border-[var(--bh-border-subtle)] p-2"
+                        >
+                          <div className="min-w-0">
+                            <p className="text-xs font-semibold text-[var(--bh-text-primary)] truncate">
+                              {plan.titulo}
+                            </p>
+                            <p className="text-[10px] text-[var(--bh-text-muted)] truncate">
+                              {plan.subtitulo}
+                            </p>
+                          </div>
+                          <button
+                            type="button"
+                            onClick={() => navegar('planilhas')}
+                            title={`Baixar ${plan.titulo}`}
+                            aria-label={`Baixar ${plan.titulo}`}
+                            className="text-sky-700 hover:text-sky-900 font-bold text-xs px-1.5 cursor-pointer shrink-0"
+                          >
+                            ⬇
+                          </button>
+                        </li>
+                      ))}
+                    </ul>
                   </div>
-                ))}
+                </div>
               </div>
-            </div>
+            ) : (
+              <div className="rounded-xl border border-[var(--bh-border-subtle)] bg-[var(--bh-bg-subtle)] p-4 flex flex-wrap items-center justify-between gap-3 text-xs">
+                <div className="max-w-xl">
+                  <p className="font-bold text-[var(--bh-text-primary)] text-sm">
+                    {RESUMO_ABAS[abaAtiva].titulo}
+                  </p>
+                  <p className="text-[var(--bh-text-secondary)] mt-1 leading-relaxed">
+                    {RESUMO_ABAS[abaAtiva].descricao}
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => navegar(RESUMO_ABAS[abaAtiva].modulo)}
+                  className="bh-btn bh-btn-sm bh-btn-primary shrink-0"
+                >
+                  {RESUMO_ABAS[abaAtiva].acao}
+                </button>
+              </div>
+            )}
           </div>
         </div>
 
-        {/* Direita: Assistente de Pesquisa - IA */}
-        <aside className="xl:col-span-4 bh-panel p-4 flex flex-col justify-between min-h-[34rem]">
+        {/* Coluna Direita: Assistente de Pesquisa - IA */}
+        <aside
+          aria-label="Assistente de Pesquisa - IA"
+          className="xl:col-span-4 bh-panel p-4 flex flex-col justify-between min-h-[30rem]"
+        >
           <div>
-            <div className="flex items-center justify-between pb-3 mb-3 border-b border-[var(--bh-border-subtle)]">
+            <div className="flex items-center justify-between gap-2 pb-3 mb-3 border-b border-[var(--bh-border-subtle)]">
               <div className="flex items-center gap-2">
-                <span className="text-lg">🤖</span>
-                <h2 className="text-sm font-bold text-[var(--bh-text-primary)]">
-                  Assistente de Pesquisa - IA
-                </h2>
-              </div>
-              <span className="text-xs font-semibold text-[var(--bh-brand-accent)] flex items-center gap-1">
-                <span className="w-2 h-2 rounded-full bg-emerald-500" />
-                Online
-              </span>
-            </div>
-
-            <div className="space-y-3 text-xs">
-              <div className="ml-auto max-w-[88%] rounded-xl bg-emerald-50 border border-emerald-200/80 p-3 text-[var(--bh-text-primary)]">
-                <p>
-                  Oi, poderia me enviar os documentos do herbário da espécie{' '}
-                  <span className="italic font-semibold">Paspalum notatum</span>,
-                  incluindo a planilha para impressão?
-                </p>
-                <p className="text-[10px] text-[var(--bh-text-muted)] text-right mt-1">
-                  16:35 ✓✓
-                </p>
-              </div>
-
-              <div className="mr-auto max-w-[92%] rounded-xl bg-[var(--bh-bg-subtle)] border border-[var(--bh-border-subtle)] p-3 text-[var(--bh-text-primary)] space-y-2">
-                <p>
-                  Claro! Aqui estão os documentos encontrados para{' '}
-                  <span className="italic font-semibold">Paspalum notatum</span>:
-                </p>
-                <ul className="space-y-1 text-[var(--bh-text-secondary)] font-medium">
-                  <li>✓ Ficha de identificação (PDF)</li>
-                  <li>✓ Planilha de caracterização (Excel)</li>
-                  <li>✓ Fotos da coleta (18 imagens)</li>
-                  <li>✓ Registro de coleta (PDF)</li>
-                </ul>
-                <p className="text-[var(--bh-text-secondary)]">
-                  Deseja baixar todos em um único pacote ou escolher
-                  individualmente?
-                </p>
-                <div className="flex flex-wrap gap-2 pt-1">
-                  <button
-                    type="button"
-                    onClick={() => navegar('documentos')}
-                    className="px-3 py-1.5 rounded-lg bg-[#1d7a50] hover:bg-[#16613f] text-white font-semibold text-xs transition cursor-pointer"
-                  >
-                    ⬇ Baixar tudo
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => navegar('documentos')}
-                    className="px-3 py-1.5 rounded-lg bg-[var(--bh-bg-surface)] border border-[var(--bh-border-strong)] hover:bg-[var(--bh-bg-hover)] text-[var(--bh-text-secondary)] font-semibold text-xs transition cursor-pointer"
-                  >
-                    Escolher arquivos
-                  </button>
-                </div>
-              </div>
-
-              {mensagensExtra.map((msg) => (
-                <div
-                  key={msg.id}
-                  className={
-                    msg.autor === 'usuario'
-                      ? 'ml-auto max-w-[88%] rounded-xl bg-emerald-50 border border-emerald-200/80 p-3 text-[var(--bh-text-primary)]'
-                      : 'mr-auto max-w-[92%] rounded-xl bg-[var(--bh-bg-subtle)] border border-[var(--bh-border-subtle)] p-3 text-[var(--bh-text-primary)]'
-                  }
-                >
-                  <p>{msg.texto}</p>
-                  <p className="text-[10px] text-[var(--bh-text-muted)] text-right mt-1">
-                    {msg.hora}
+                <span className="w-8 h-8 rounded-xl bg-emerald-100 text-emerald-800 flex items-center justify-center text-base">
+                  🤖
+                </span>
+                <div>
+                  <h2 className="text-sm font-bold text-[var(--bh-text-primary)] leading-tight">
+                    Assistente de Pesquisa - IA
+                  </h2>
+                  <p className="text-[11px] text-emerald-700 font-semibold flex items-center gap-1 mt-0.5">
+                    <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 inline-block" />
+                    <span>Online · Acervo BAG &amp; Herbário</span>
                   </p>
                 </div>
-              ))}
+              </div>
+
+              <button
+                type="button"
+                onClick={() => navegar('assistente')}
+                className="text-[11px] font-semibold text-[var(--bh-brand-accent)] hover:underline cursor-pointer"
+              >
+                Expandir
+              </button>
+            </div>
+
+            <div className="space-y-2.5 max-h-[24rem] overflow-y-auto pr-1">
+              {mensagensChat.map((msg) => {
+                const ehUsuario = msg.autor === 'usuario';
+                return (
+                  <div
+                    key={msg.id}
+                    className={`rounded-xl p-3 text-xs leading-relaxed ${
+                      ehUsuario
+                        ? 'bg-emerald-50 border border-emerald-200/80 text-slate-900 ml-4'
+                        : 'bg-[var(--bh-bg-subtle)] border border-[var(--bh-border-subtle)] text-[var(--bh-text-secondary)] mr-2'
+                    }`}
+                  >
+                    <p>{msg.texto}</p>
+                    <p className="text-[10px] text-[var(--bh-text-muted)] text-right mt-1 tabular-nums">
+                      {msg.hora}
+                    </p>
+                  </div>
+                );
+              })}
             </div>
           </div>
 
           <form
             onSubmit={handleEnviarPergunta}
-            className="mt-4 pt-3 border-t border-[var(--bh-border-subtle)] flex gap-2"
+            className="mt-3 pt-3 border-t border-[var(--bh-border-subtle)] flex gap-2"
           >
             <input
               type="text"
               value={perguntaIa}
               onChange={(e) => setPerguntaIa(e.target.value)}
-              placeholder="Digite sua pergunta..."
-              className="bh-input py-2 text-xs"
+              placeholder="Digite sua pergunta sobre o acervo..."
+              className="bh-input flex-1 min-w-0 !min-h-[2.25rem] !py-1.5 !text-xs"
             />
             <button
               type="submit"
-              className="px-3.5 rounded-[0.625rem] bg-[#1d7a50] hover:bg-[#16613f] text-white text-xs font-semibold transition cursor-pointer shrink-0"
-              title="Enviar"
               aria-label="Enviar pergunta"
+              className="bh-btn bh-btn-sm bh-btn-primary !px-3.5 shrink-0"
             >
               ➤
             </button>
           </form>
         </aside>
-      </section>
-
-      {/* 4. Faixa Inferior: Outros Recursos + Requisitos do Sistema + Notificações */}
-      <section className="grid grid-cols-1 xl:grid-cols-12 gap-4 items-stretch">
-        <div className="xl:col-span-7 bh-panel p-4">
-          <h3 className="text-xs font-bold text-[var(--bh-text-primary)] mb-3">
-            Outros Recursos
-          </h3>
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2.5 text-white">
-            <button
-              type="button"
-              onClick={() => navegar('pesquisa')}
-              className="rounded-xl bg-[#198754] hover:bg-[#157347] p-3.5 text-left transition cursor-pointer"
-            >
-              <p className="text-sm font-bold">🔍 Pesquisa Avançada</p>
-              <p className="text-[11px] text-emerald-100 mt-1">
-                Filtros por espécie, data, pesquisador e local
-              </p>
-            </button>
-
-            <button
-              type="button"
-              onClick={() => navegar('relatorios')}
-              className="rounded-xl bg-[#0d6efd] hover:bg-[#0b5ed7] p-3.5 text-left transition cursor-pointer"
-            >
-              <p className="text-sm font-bold">📊 Relatórios</p>
-              <p className="text-[11px] text-blue-100 mt-1">
-                Relatórios personalizados e exportação de dados
-              </p>
-            </button>
-
-            <button
-              type="button"
-              onClick={() => navegar('documentos')}
-              className="rounded-xl bg-[#6f42c1] hover:bg-[#59359a] p-3.5 text-left transition cursor-pointer"
-            >
-              <p className="text-sm font-bold">☁ Acervo Digital</p>
-              <p className="text-[11px] text-purple-100 mt-1">
-                Acesse todos os documentos e imagens
-              </p>
-            </button>
-
-            <button
-              type="button"
-              onClick={() => navegar('configuracoes')}
-              className="rounded-xl bg-[#fd7e14] hover:bg-[#e36d0d] p-3.5 text-left transition cursor-pointer"
-            >
-              <p className="text-sm font-bold">⚙ Configurações</p>
-              <p className="text-[11px] text-orange-100 mt-1">
-                Personalize sua experiência
-              </p>
-            </button>
-          </div>
-        </div>
-
-        <div className="xl:col-span-2 bh-panel p-4 text-xs space-y-2">
-          <h3 className="font-bold text-[var(--bh-text-primary)]">
-            ⚙ Requisitos do Sistema
-          </h3>
-          <p className="text-[var(--bh-text-secondary)]">✓ Sistema atualizado</p>
-          <p className="text-[var(--bh-text-secondary)]">
-            ✓ Backup automático ativo
-          </p>
-          <p className="text-[var(--bh-text-muted)] text-[11px]">
-            Última verificação: 14/05/2025
-          </p>
-        </div>
-
-        <div className="xl:col-span-3 bh-panel p-4 text-xs space-y-2">
-          <div className="flex items-center justify-between">
-            <h3 className="font-bold text-[var(--bh-text-primary)]">
-              Notificações
-            </h3>
-            <span className="w-5 h-5 rounded-full bg-red-600 text-white text-[10px] font-bold flex items-center justify-center">
-              3
-            </span>
-          </div>
-          <p className="text-[var(--bh-text-secondary)]">
-            ✓ Novos documentos no BAG
-          </p>
-          <p className="text-[var(--bh-text-secondary)]">
-            ✓ Atualização de planilhas
-          </p>
-          <p className="text-[var(--bh-text-secondary)]">
-            ✓ Solicitação de acesso
-          </p>
-        </div>
       </section>
     </div>
   );

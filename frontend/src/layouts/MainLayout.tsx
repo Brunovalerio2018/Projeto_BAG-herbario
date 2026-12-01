@@ -1,17 +1,20 @@
-import { type FormEvent, type ReactNode } from 'react';
+import { type FormEvent, type ReactNode, useEffect, useRef, useState } from 'react';
 import '../styles/layout.css';
 import { type ModuloAtivo } from '../types/herbario';
 
-interface UsuarioLogado {
+export interface UsuarioLogado {
   id?: number;
   nome?: string;
   email?: string;
-  perfil?: string;
+  perfil?: 'ADMIN' | 'CURADOR' | 'PESQUISADOR' | 'COLABORADOR' | string;
+  unidade?: string;
+  avatarUrl?: string;
 }
 
 interface MainLayoutProps {
   moduloAtual: ModuloAtivo;
   onSelecionarModulo: (modulo: ModuloAtivo) => void;
+  onAbrirPerfil?: () => void;
   usuario: UsuarioLogado | null;
   onLogout: () => void;
   termoBusca: string;
@@ -19,9 +22,6 @@ interface MainLayoutProps {
   onBuscar?: (termo: string) => void;
   children: ReactNode;
 }
-
-const FONT_STACK =
-  "'Inter', 'Segoe UI', system-ui, -apple-system, BlinkMacSystemFont, sans-serif";
 
 const ITENS_MENU: {
   id: ModuloAtivo;
@@ -45,14 +45,14 @@ const ITENS_MENU: {
 
 function EmbrapaLogoProvisorio() {
   return (
-    <div className="flex items-center gap-2.5 select-none">
+    <div className="bh-brand-lockup">
       <svg
         width="34"
         height="34"
         viewBox="0 0 36 36"
         fill="none"
         xmlns="http://www.w3.org/2000/svg"
-        className="shrink-0"
+        className="bh-brand-emblem"
         aria-hidden="true"
       >
         <rect width="36" height="36" rx="9" fill="#0b4f8a" />
@@ -68,16 +68,9 @@ function EmbrapaLogoProvisorio() {
         />
       </svg>
 
-      <div className="min-w-0">
-        <span
-          className="text-xl font-extrabold tracking-tight text-[#0b4f8a] block leading-none"
-          style={{ letterSpacing: '-0.025em' }}
-        >
-          Embrapa
-        </span>
-        <p className="text-[11px] text-emerald-700 font-semibold mt-1 tracking-tight truncate">
-          BAG &amp; Herbário Inteligente
-        </p>
+      <div className="bh-brand-copy">
+        <span className="bh-brand-title">Embrapa</span>
+        <p className="bh-brand-subtitle">BAG &amp; Herbário Inteligente</p>
       </div>
     </div>
   );
@@ -86,6 +79,7 @@ function EmbrapaLogoProvisorio() {
 export function MainLayout({
   moduloAtual,
   onSelecionarModulo,
+  onAbrirPerfil,
   usuario,
   onLogout,
   termoBusca,
@@ -93,8 +87,27 @@ export function MainLayout({
   onBuscar,
   children,
 }: MainLayoutProps) {
+  const [menuPerfilAberto, setMenuPerfilAberto] = useState(false);
+  const perfilContainerRef = useRef<HTMLDivElement | null>(null);
+
+  useEffect(() => {
+    if (!menuPerfilAberto) return;
+
+    function handleClickFora(event: MouseEvent) {
+      if (
+        perfilContainerRef.current &&
+        !perfilContainerRef.current.contains(event.target as Node)
+      ) {
+        setMenuPerfilAberto(false);
+      }
+    }
+
+    document.addEventListener('mousedown', handleClickFora);
+    return () => document.removeEventListener('mousedown', handleClickFora);
+  }, [menuPerfilAberto]);
+
   const estaLogado = Boolean(usuario);
-  const nomeExibicao = usuario?.nome?.trim() || 'Usuário';
+  const nomeExibicao = usuario?.nome?.trim() || 'Visitante';
 
   const perfilExibicao = !estaLogado
     ? 'Sessão não iniciada'
@@ -102,7 +115,9 @@ export function MainLayout({
       ? 'Administrador'
       : usuario?.perfil === 'CURADOR'
         ? 'Curador(a)'
-        : 'Pesquisador(a)';
+        : usuario?.perfil === 'COLABORADOR'
+          ? 'Colaborador(a)'
+          : 'Pesquisador(a)';
 
   const iniciais = estaLogado
     ? nomeExibicao
@@ -120,18 +135,19 @@ export function MainLayout({
     onBuscar?.(termoBusca.trim());
   }
 
+  function irParaPerfil() {
+    setMenuPerfilAberto(false);
+    if (onAbrirPerfil) {
+      onAbrirPerfil();
+    } else {
+      onSelecionarModulo('pesquisadores');
+    }
+  }
+
   return (
-    <div
-      className="bh-shell"
-      style={{
-        fontFamily: FONT_STACK,
-        WebkitFontSmoothing: 'antialiased',
-        MozOsxFontSmoothing: 'grayscale',
-        textRendering: 'optimizeLegibility',
-      }}
-    >
+    <div className="bh-shell">
       <aside className="bh-sidebar" aria-label="Navegação principal">
-        <div>
+        <div className="bh-sidebar-top">
           <div className="bh-sidebar-brand">
             <EmbrapaLogoProvisorio />
           </div>
@@ -149,17 +165,13 @@ export function MainLayout({
                   onClick={() => onSelecionarModulo(item.id)}
                   className={`bh-nav-item ${ativo ? 'bh-nav-item-active' : ''}`}
                 >
-                  <span className="flex items-center gap-2.5 min-w-0">
-                    <span className="w-5 text-center text-base shrink-0">
-                      {item.icone}
-                    </span>
-                    <span className="truncate">{item.label}</span>
+                  <span className="bh-nav-item-main">
+                    <span className="bh-nav-icon">{item.icone}</span>
+                    <span className="bh-nav-label">{item.label}</span>
                   </span>
 
                   {item.badge && estaLogado && (
-                    <span className="text-[10px] font-bold tracking-wide bg-emerald-300 text-emerald-950 px-1.5 py-0.5 rounded shrink-0">
-                      {item.badge}
-                    </span>
+                    <span className="bh-nav-badge">{item.badge}</span>
                   )}
                 </button>
               );
@@ -168,12 +180,15 @@ export function MainLayout({
             {estaLogado && (
               <button
                 type="button"
-                onClick={onLogout}
-                className="bh-nav-item mt-2 text-rose-100 hover:bg-red-900/45 hover:text-white"
+                onClick={() => {
+                  setMenuPerfilAberto(false);
+                  onLogout();
+                }}
+                className="bh-nav-item bh-nav-logout"
               >
-                <span className="flex items-center gap-2.5">
-                  <span className="w-5 text-center shrink-0">🚪</span>
-                  <span>Sair do sistema</span>
+                <span className="bh-nav-item-main">
+                  <span className="bh-nav-icon">🚪</span>
+                  <span className="bh-nav-label">Sair</span>
                 </span>
               </button>
             )}
@@ -181,43 +196,34 @@ export function MainLayout({
         </div>
 
         <div className="bh-sidebar-status">
-          <p className="text-emerald-200/80 font-medium mb-1">
-            Status da sessão
-          </p>
+          <p className="bh-status-label">Conectado com:</p>
 
-          <p className="flex items-center gap-2 font-semibold text-emerald-300">
+          <p className="bh-status-connection">
             <span
-              className={`w-2 h-2 rounded-full shrink-0 ${
-                estaLogado ? 'bg-emerald-400' : 'bg-amber-400'
+              className={`bh-status-dot ${
+                estaLogado ? 'bh-status-dot-online' : 'bh-status-dot-waiting'
               }`}
             />
-            <span>
-              {estaLogado ? 'Usuário autenticado' : 'Aguardando autenticação'}
+            <span className="bh-status-text">
+              {estaLogado ? 'Conta Embrapa' : 'Aguardando autenticação'}
             </span>
           </p>
 
           {estaLogado && usuario?.email && (
-            <p className="text-emerald-100/80 mt-2 break-all leading-snug">
-              {usuario.email}
-            </p>
+            <p className="bh-status-email">{usuario.email}</p>
           )}
 
-          <div className="border-t border-emerald-800/70 mt-3 pt-2 text-[11px] font-medium text-emerald-200/70">
-            BAG &amp; Herbário Inteligente
+          <div className="bh-status-meta">
+            Último acesso: 14/05/2025 - 16:32
           </div>
         </div>
       </aside>
 
       <div className="bh-content-col">
         <header className="bh-topbar">
-          <div className="min-w-[200px]">
-            <h1
-              className="text-lg font-bold text-slate-900 leading-tight"
-              style={{ letterSpacing: '-0.015em' }}
-            >
-              BAG &amp; Herbário Inteligente
-            </h1>
-            <p className="text-xs font-medium text-slate-500 mt-0.5">
+          <div className="bh-topbar-heading">
+            <h1 className="bh-topbar-title">BAG &amp; Herbário Inteligente</h1>
+            <p className="bh-topbar-subtitle">
               Gestão, Pesquisa e Inteligência Documental Científica
             </p>
           </div>
@@ -225,7 +231,7 @@ export function MainLayout({
           <form
             onSubmit={handleBuscaSubmit}
             role="search"
-            className="flex-1 min-w-[240px] max-w-xl flex"
+            className="bh-topbar-search"
           >
             <input
               type="search"
@@ -234,10 +240,10 @@ export function MainLayout({
               onChange={(e) => onChangeBusca(e.target.value)}
               placeholder={
                 estaLogado
-                  ? 'Pesquisar planta, espécie, pesquisador, data...'
+                  ? 'Pesquisar por planta, espécie, pesquisador, data...'
                   : 'Faça login para pesquisar no acervo...'
               }
-              className="w-full border border-slate-300 bg-slate-50 px-4 py-2 rounded-l-xl text-sm text-slate-900 placeholder:text-slate-400 outline-none focus:border-[#187049] focus:bg-white focus:ring-2 focus:ring-[#187049]/15 transition disabled:opacity-60"
+              className="bh-topbar-search-input"
             />
 
             <button
@@ -245,17 +251,18 @@ export function MainLayout({
               disabled={!estaLogado}
               aria-label="Pesquisar"
               title="Pesquisar"
-              className="px-4 bg-[#187049] hover:bg-[#125839] text-white rounded-r-xl transition disabled:opacity-50 cursor-pointer shrink-0"
+              className="bh-topbar-search-btn"
             >
               🔍
             </button>
           </form>
 
-          <div className="flex items-center gap-3">
+          <div className="bh-topbar-actions">
             <button
               type="button"
               disabled={!estaLogado}
-              className="w-9 h-9 rounded-full border border-slate-200 bg-slate-50 hover:bg-slate-100 flex items-center justify-center transition disabled:opacity-50 cursor-pointer"
+              onClick={() => estaLogado && onSelecionarModulo('dashboard')}
+              className="bh-icon-btn"
               title="Notificações"
               aria-label="Notificações"
             >
@@ -266,35 +273,99 @@ export function MainLayout({
               type="button"
               disabled={!estaLogado}
               onClick={() => estaLogado && onSelecionarModulo('ajuda')}
-              className="w-9 h-9 rounded-full border border-slate-200 bg-slate-50 hover:bg-slate-100 flex items-center justify-center font-semibold text-sm text-slate-700 transition disabled:opacity-50 cursor-pointer"
+              className="bh-icon-btn"
               title="Ajuda"
               aria-label="Ajuda"
             >
               ?
             </button>
 
-            <div className="flex items-center gap-2.5 pl-3 border-l border-slate-200">
-              <div className="w-9 h-9 rounded-full bg-[#187049] text-white font-bold text-xs tracking-wide flex items-center justify-center shrink-0">
-                {iniciais}
-              </div>
+            <div ref={perfilContainerRef} className="bh-profile-box">
+              <button
+                type="button"
+                disabled={!estaLogado}
+                onClick={() => setMenuPerfilAberto((prev) => !prev)}
+                className="bh-profile-trigger"
+                aria-expanded={menuPerfilAberto}
+                aria-haspopup="menu"
+              >
+                {usuario?.avatarUrl ? (
+                  <img
+                    src={usuario.avatarUrl}
+                    alt={nomeExibicao}
+                    className="bh-profile-avatar-img"
+                  />
+                ) : (
+                  <div className="bh-profile-avatar-initials">{iniciais}</div>
+                )}
 
-              <div className="hidden sm:block min-w-0">
-                <p className="text-sm font-semibold text-slate-900 truncate max-w-[165px]">
-                  {nomeExibicao}
-                </p>
-                <p className="text-xs font-medium text-slate-500">
-                  {perfilExibicao}
-                </p>
-              </div>
+                <div className="bh-profile-meta">
+                  <p className="bh-profile-name">{nomeExibicao}</p>
+                  <p className="bh-profile-role">{perfilExibicao}</p>
+                </div>
+
+                {estaLogado && <span className="bh-profile-caret">▾</span>}
+              </button>
+
+              {estaLogado && menuPerfilAberto && (
+                <div role="menu" className="bh-profile-menu">
+                  <div className="bh-profile-menu-header">
+                    <p className="bh-profile-menu-name">{nomeExibicao}</p>
+                    <p className="bh-profile-menu-role">{perfilExibicao}</p>
+                    {usuario?.email && (
+                      <p className="bh-profile-menu-email">{usuario.email}</p>
+                    )}
+                    {usuario?.unidade && (
+                      <p className="bh-profile-menu-unit">{usuario.unidade}</p>
+                    )}
+                  </div>
+
+                  <div className="bh-profile-menu-group">
+                    <button
+                      type="button"
+                      role="menuitem"
+                      onClick={irParaPerfil}
+                      className="bh-profile-menu-item"
+                    >
+                      👤 Ver perfil completo
+                    </button>
+                    <button
+                      type="button"
+                      role="menuitem"
+                      onClick={() => {
+                        setMenuPerfilAberto(false);
+                        onSelecionarModulo('configuracoes');
+                      }}
+                      className="bh-profile-menu-item"
+                    >
+                      ⚙️ Preferências e permissões
+                    </button>
+                  </div>
+
+                  <div className="bh-profile-menu-footer">
+                    <button
+                      type="button"
+                      role="menuitem"
+                      onClick={() => {
+                        setMenuPerfilAberto(false);
+                        onLogout();
+                      }}
+                      className="bh-profile-menu-item bh-profile-menu-logout"
+                    >
+                      🚪 Encerrar sessão
+                    </button>
+                  </div>
+                </div>
+              )}
             </div>
           </div>
         </header>
 
         <main className="bh-main">
-          <div className="w-full max-w-[1800px] mx-auto">{children}</div>
+          <div className="bh-main-inner">{children}</div>
         </main>
 
-        <footer className="bh-footer font-medium">
+        <footer className="bh-footer">
           <span>BAG &amp; Herbário Inteligente · Gestão Científica</span>
           <span>Acervo Digital · BAG &amp; Herbário</span>
         </footer>

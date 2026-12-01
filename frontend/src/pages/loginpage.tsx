@@ -1,11 +1,11 @@
-import { type FormEvent, useCallback, useEffect, useState } from 'react';
+import { type FormEvent, useCallback, useEffect, useRef, useState } from 'react';
 import api from '../config/api';
 import { useAuth } from '../context/AuthContext';
 import '../styles/layout.css';
 
 const SAVED_EMAIL_KEY = '@bag_herbario:saved_email';
-const FONT_STACK =
-  "'Inter', 'Segoe UI', system-ui, -apple-system, BlinkMacSystemFont, sans-serif";
+
+type ApiConnectionState = 'checking' | 'online' | 'reconnecting' | 'offline';
 
 function EmbrapaLogoProvisorio({
   variant = 'light',
@@ -15,21 +15,14 @@ function EmbrapaLogoProvisorio({
   const isDarkBg = variant === 'dark';
 
   return (
-    <div
-      style={{
-        display: 'inline-flex',
-        alignItems: 'center',
-        gap: '0.65rem',
-        userSelect: 'none',
-      }}
-    >
+    <div className="bh-brand-lockup">
       <svg
         width="36"
         height="36"
         viewBox="0 0 36 36"
         fill="none"
         xmlns="http://www.w3.org/2000/svg"
-        style={{ flexShrink: 0 }}
+        className="bh-brand-emblem"
         aria-hidden="true"
       >
         <rect
@@ -50,28 +43,14 @@ function EmbrapaLogoProvisorio({
         />
       </svg>
 
-      <div>
+      <div className="bh-brand-copy">
         <span
-          style={{
-            display: 'block',
-            fontSize: '1.2rem',
-            fontWeight: 800,
-            lineHeight: 1.05,
-            letterSpacing: '-0.025em',
-            color: isDarkBg ? '#ffffff' : '#0b4f8a',
-          }}
+          className={`bh-brand-title ${isDarkBg ? 'bh-brand-title-light' : ''}`}
         >
           Embrapa
         </span>
         <span
-          style={{
-            display: 'block',
-            marginTop: '0.2rem',
-            fontSize: '0.6875rem',
-            fontWeight: 600,
-            letterSpacing: '-0.01em',
-            color: isDarkBg ? '#a7f3d0' : '#15803d',
-          }}
+          className={`bh-brand-subtitle ${isDarkBg ? 'bh-brand-subtitle-light' : ''}`}
         >
           BAG &amp; Herbário Inteligente
         </span>
@@ -88,28 +67,45 @@ export function LoginPage() {
   const [showPassword, setShowPassword] = useState(false);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [apiOnline, setApiOnline] = useState<boolean | null>(null);
-  const [checkingApi, setCheckingApi] = useState(true);
-  const [focusedField, setFocusedField] = useState<'email' | 'senha' | null>(
-    null,
-  );
-  const [mounted, setMounted] = useState(false);
+  const [apiState, setApiState] = useState<ApiConnectionState>('checking');
+  const [lastCheckedAt, setLastCheckedAt] = useState<string>('--:--:--');
+  const [bookOpen, setBookOpen] = useState(true);
+  const [submitPulse, setSubmitPulse] = useState(false);
 
-  const verifyApi = useCallback(async () => {
-    setCheckingApi(true);
+  const consecutiveFailuresRef = useRef(0);
+  const wasOnlineRef = useRef(false);
+  const checkingRef = useRef(false);
+
+  const verifyApi = useCallback(async (showCheckingBadge = false) => {
+    if (checkingRef.current) return;
+    checkingRef.current = true;
+
+    if (showCheckingBadge && !wasOnlineRef.current) {
+      setApiState('checking');
+    }
+
     try {
-      await api.get('/');
-      setApiOnline(true);
+      await api.get('/', { timeout: 2200 });
+      consecutiveFailuresRef.current = 0;
+      wasOnlineRef.current = true;
+      setApiState('online');
+      setLastCheckedAt(new Date().toLocaleTimeString('pt-BR'));
     } catch {
-      setApiOnline(false);
+      consecutiveFailuresRef.current += 1;
+      setLastCheckedAt(new Date().toLocaleTimeString('pt-BR'));
+
+      if (wasOnlineRef.current && consecutiveFailuresRef.current < 2) {
+        setApiState('reconnecting');
+      } else {
+        setApiState('offline');
+      }
     } finally {
-      setCheckingApi(false);
+      checkingRef.current = false;
     }
   }, []);
 
   useEffect(() => {
-    const rafId = requestAnimationFrame(() => setMounted(true));
-    verifyApi();
+    const openTimer = window.setTimeout(() => setBookOpen(false), 760);
 
     const savedEmail = localStorage.getItem(SAVED_EMAIL_KEY);
     if (savedEmail) {
@@ -117,11 +113,54 @@ export function LoginPage() {
       setSalvarEmail(true);
     }
 
-    return () => cancelAnimationFrame(rafId);
-  }, [verifyApi]);
+    return () => window.clearTimeout(openTimer);
+  }, []);
+
+  useEffect(() => {
+    let active = true;
+    let timerId: number | undefined;
+
+    async function pollLoop() {
+      if (!active) return;
+      await verifyApi(!wasOnlineRef.current);
+      if (!active) return;
+
+      const delay = apiState === 'online' ? 4000 : 2000;
+      timerId = window.setTimeout(pollLoop, delay);
+    }
+
+    pollLoop();
+
+    function handleFocusOrVisible() {
+      if (document.visibilityState === 'visible') {
+        void verifyApi(false);
+      }
+    }
+
+    window.addEventListener('focus', handleFocusOrVisible);
+    document.addEventListener('visibilitychange', handleFocusOrVisible);
+
+    return () => {
+      active = false;
+      if (timerId !== undefined) {
+        window.clearTimeout(timerId);
+      }
+      window.removeEventListener('focus', handleFocusOrVisible);
+      document.removeEventListener('visibilitychange', handleFocusOrVisible);
+    };
+  }, [verifyApi, apiState]);
+
+  function triggerSubmitPulse() {
+    setSubmitPulse(false);
+    requestAnimationFrame(() => {
+      setSubmitPulse(true);
+      window.setTimeout(() => setSubmitPulse(false), 540);
+    });
+  }
 
   async function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
+    triggerSubmitPulse();
     setError(null);
 
     const emailLimpo = email.trim();
@@ -161,484 +200,165 @@ export function LoginPage() {
     }
   }
 
-  function inputStyle(campo: 'email' | 'senha') {
-    const ativo = focusedField === campo;
-    return {
-      width: '100%',
-      fontFamily: FONT_STACK,
-      WebkitFontSmoothing: 'antialiased' as const,
-      borderRadius: '10px',
-      border: ativo ? '1px solid #187049' : '1px solid #cbd5e1',
-      backgroundColor: ativo ? '#ffffff' : '#f8fafc',
-      boxShadow: ativo ? '0 0 0 3px rgba(24, 112, 73, 0.14)' : 'none',
-      padding: '0.7rem 0.9rem',
-      fontSize: '0.9375rem',
-      fontWeight: 400,
-      color: '#0f172a',
-      boxSizing: 'border-box' as const,
-      outline: 'none',
-      transition:
-        'border-color 160ms ease, background-color 160ms ease, box-shadow 160ms ease',
-    };
-  }
+  const spreadClassName = [
+    'bh-book-spread',
+    bookOpen ? 'bh-book-open' : '',
+    submitPulse ? 'bh-book-pulse' : '',
+  ]
+    .filter(Boolean)
+    .join(' ');
+
+  const apiBadgeConfig =
+    apiState === 'checking'
+      ? { className: 'bh-api-badge bh-api-badge-checking', label: 'Verificando API' }
+      : apiState === 'online'
+        ? { className: 'bh-api-badge bh-api-badge-online', label: 'API Online' }
+        : apiState === 'reconnecting'
+          ? {
+              className: 'bh-api-badge bh-api-badge-reconnecting',
+              label: 'Reconectando',
+            }
+          : { className: 'bh-api-badge bh-api-badge-offline', label: 'API Offline' };
 
   return (
-    <div
-      className="bh-login-transparent-stage"
-      style={{ fontFamily: FONT_STACK }}
-    >
-      <div
-        className="bh-login-neon-frame"
-        style={{
-          opacity: mounted ? 1 : 0,
-          transform: mounted
-            ? 'translateY(0) scale(1)'
-            : 'translateY(10px) scale(0.99)',
-          transition:
-            'opacity 320ms ease, transform 360ms cubic-bezier(0.22, 1, 0.36, 1)',
-        }}
-      >
-        <div className="bh-login-neon-card">
-          {/* Painel Esquerdo — Identidade Institucional */}
-          <section
-            style={{
-              background:
-                'linear-gradient(160deg, rgba(15, 76, 52, 0.92) 0%, rgba(20, 83, 56, 0.9) 55%, rgba(24, 112, 73, 0.88) 100%)',
-              color: '#ffffff',
-              padding: '2rem',
-              display: 'flex',
-              flexDirection: 'column',
-              justifyContent: 'space-between',
-              gap: '1.5rem',
-            }}
-          >
-            <div>
-              <div
-                style={{
-                  display: 'flex',
-                  alignItems: 'center',
-                  justifyContent: 'space-between',
-                  gap: '0.75rem',
-                  flexWrap: 'wrap',
-                }}
-              >
-                <EmbrapaLogoProvisorio variant="dark" />
+    <div className="bh-book-stage">
+      <div className={spreadClassName}>
+        <section
+          className="bh-book-page-left"
+          aria-label="Capa e sumário do caderno científico"
+        >
+          <div>
+            <EmbrapaLogoProvisorio variant="dark" />
 
-                <span
-                  style={{
-                    display: 'inline-flex',
-                    alignItems: 'center',
-                    gap: '0.45rem',
-                    backgroundColor: 'rgba(255, 255, 255, 0.14)',
-                    border: '1px solid rgba(255, 255, 255, 0.2)',
-                    borderRadius: '9999px',
-                    padding: '0.3rem 0.8rem',
-                    fontSize: '0.6875rem',
-                    fontWeight: 700,
-                    letterSpacing: '0.06em',
-                    textTransform: 'uppercase',
-                    color: '#d1fae5',
-                  }}
-                >
-                  <span
-                    style={{
-                      width: '8px',
-                      height: '8px',
-                      borderRadius: '9999px',
-                      backgroundColor: '#6ee7b7',
-                      boxShadow: '0 0 8px rgba(110, 231, 183, 0.8)',
-                    }}
-                  />
-                  Acesso Científico
-                </span>
-              </div>
-
-              <h2
-                style={{
-                  marginTop: '1.25rem',
-                  fontSize: '1.65rem',
-                  fontWeight: 800,
-                  lineHeight: 1.18,
-                  letterSpacing: '-0.02em',
-                  color: '#ffffff',
-                }}
-              >
-                BAG &amp; Herbário Inteligente
-              </h2>
-
-              <p
-                style={{
-                  marginTop: '0.75rem',
-                  fontSize: '0.9375rem',
-                  fontWeight: 400,
-                  lineHeight: 1.6,
-                  color: '#ecfdf5',
-                }}
-              >
-                Gestão integrada de acessos do banco de germoplasma, exsicatas
-                do herbário, registros de coleta e documentação técnica.
+            <div className="bh-book-notes">
+              <p className="bh-book-kicker">Caderno de Acervo Científico</p>
+              <h1 className="bh-book-heading">
+                Banco Ativo de Germoplasma &amp; Herbário
+              </h1>
+              <p className="bh-book-lead">
+                Acesso unificado a registros botânicos, exsicatas, coletas de
+                campo, documentação técnica e apoio documental com inteligência.
               </p>
 
-              <div
-                style={{
-                  marginTop: '1.5rem',
-                  display: 'flex',
-                  flexDirection: 'column',
-                  gap: '0.75rem',
-                  fontSize: '0.8125rem',
-                }}
-              >
-                <div
-                  style={{
-                    backgroundColor: 'rgba(255, 255, 255, 0.12)',
-                    border: '1px solid rgba(255, 255, 255, 0.18)',
-                    borderRadius: '10px',
-                    padding: '0.8rem 0.95rem',
-                    transition:
-                      'transform 180ms ease, background-color 180ms ease',
-                  }}
-                >
-                  <div style={{ fontWeight: 700, color: '#ffffff' }}>
-                    🧬 Banco Ativo de Germoplasma (BAG)
-                  </div>
-                  <div
-                    style={{
-                      color: '#d1fae5',
-                      marginTop: '0.2rem',
-                      lineHeight: 1.45,
-                    }}
-                  >
-                    Acessos, caracterização e registros de campo
-                  </div>
-                </div>
-
-                <div
-                  style={{
-                    backgroundColor: 'rgba(255, 255, 255, 0.12)',
-                    border: '1px solid rgba(255, 255, 255, 0.18)',
-                    borderRadius: '10px',
-                    padding: '0.8rem 0.95rem',
-                    transition:
-                      'transform 180ms ease, background-color 180ms ease',
-                  }}
-                >
-                  <div style={{ fontWeight: 700, color: '#ffffff' }}>
-                    🌿 Herbário Científico
-                  </div>
-                  <div
-                    style={{
-                      color: '#d1fae5',
-                      marginTop: '0.2rem',
-                      lineHeight: 1.45,
-                    }}
-                  >
-                    Espécies, imagens, planilhas e fichas técnicas
-                  </div>
-                </div>
-              </div>
-            </div>
-
-            <div
-              style={{
-                paddingTop: '1rem',
-                borderTop: '1px solid rgba(255, 255, 255, 0.18)',
-                display: 'flex',
-                justifyContent: 'space-between',
-                fontSize: '0.75rem',
-                fontWeight: 500,
-                color: '#d1fae5',
-              }}
-            >
-              <span>Equipe autorizada</span>
-              <span>Bagé • RS</span>
-            </div>
-          </section>
-
-          {/* Painel Direito — Formulário de Autenticação */}
-          <section
-            style={{
-              backgroundColor: 'rgba(255, 255, 255, 0.88)',
-              padding: '2rem',
-              display: 'flex',
-              flexDirection: 'column',
-              justifyContent: 'center',
-            }}
-          >
-            <div
-              style={{
-                display: 'flex',
-                alignItems: 'flex-start',
-                justifyContent: 'space-between',
-                gap: '0.75rem',
-                paddingBottom: '1rem',
-                marginBottom: '1.25rem',
-                borderBottom: '1px solid #f1f5f9',
-              }}
-            >
-              <div>
-                <EmbrapaLogoProvisorio variant="light" />
-                <h3
-                  style={{
-                    marginTop: '0.85rem',
-                    fontSize: '1.3rem',
-                    fontWeight: 700,
-                    letterSpacing: '-0.015em',
-                    color: '#0f172a',
-                  }}
-                >
-                  Entrar no Sistema
-                </h3>
-                <p
-                  style={{
-                    marginTop: '0.25rem',
-                    fontSize: '0.8125rem',
-                    lineHeight: 1.5,
-                    color: '#64748b',
-                  }}
-                >
-                  Informe suas credenciais para acessar o painel e os acervos.
+              <div className="bh-book-note-item">
+                <p className="bh-book-note-title">Herbário &amp; Coletas</p>
+                <p className="bh-book-note-desc">
+                  Consulta de espécies, localidades, responsáveis e imagens do
+                  acervo.
                 </p>
               </div>
 
-              <button
-                type="button"
-                onClick={verifyApi}
-                disabled={checkingApi}
-                title="Testar conexão com a API"
-                style={{
-                  flexShrink: 0,
-                  fontFamily: FONT_STACK,
-                  display: 'inline-flex',
-                  alignItems: 'center',
-                  gap: '0.4rem',
-                  borderRadius: '9999px',
-                  padding: '0.35rem 0.8rem',
-                  fontSize: '0.75rem',
-                  fontWeight: 700,
-                  cursor: checkingApi ? 'default' : 'pointer',
-                  transition: 'background-color 180ms ease, transform 150ms ease',
-                  border: checkingApi
-                    ? '1px solid #fde68a'
-                    : apiOnline
-                      ? '1px solid #a7f3d0'
-                      : '1px solid #fecaca',
-                  backgroundColor: checkingApi
-                    ? '#fffbeb'
-                    : apiOnline
-                      ? '#ecfdf5'
-                      : '#fef2f2',
-                  color: checkingApi
-                    ? '#92400e'
-                    : apiOnline
-                      ? '#065f46'
-                      : '#b91c1c',
-                }}
-              >
-                <span
-                  style={{
-                    width: '8px',
-                    height: '8px',
-                    borderRadius: '9999px',
-                    backgroundColor: checkingApi
-                      ? '#f59e0b'
-                      : apiOnline
-                        ? '#10b981'
-                        : '#ef4444',
-                  }}
-                />
-                {checkingApi
-                  ? 'Verificando...'
-                  : apiOnline
-                    ? 'API Online'
-                    : 'API Offline'}
-              </button>
+              <div className="bh-book-note-item">
+                <p className="bh-book-note-title">Banco Ativo de Germoplasma</p>
+                <p className="bh-book-note-desc">
+                  Rastreabilidade de acessos, caracterizações e planilhas
+                  técnicas.
+                </p>
+              </div>
+            </div>
+          </div>
+
+          <div className="bh-book-folio">
+            <span>Edição Digital · Acervo Botânico</span>
+            <span>Verificação: {lastCheckedAt}</span>
+          </div>
+        </section>
+
+        <section
+          className={`bh-book-page-right ${bookOpen ? 'bh-page-turn' : ''}`}
+          aria-label="Autenticação no sistema"
+        >
+          <div className="bh-login-header">
+            <div>
+              <h2 className="bh-login-title">Entrar no Sistema</h2>
+              <p className="bh-login-subtitle">
+                Informe suas credenciais para abrir o painel de pesquisa.
+              </p>
             </div>
 
-            <form
-              onSubmit={handleSubmit}
-              noValidate
-              style={{ display: 'flex', flexDirection: 'column', gap: '1rem' }}
-            >
-              <div>
-                <label
-                  htmlFor="email"
-                  style={{
-                    display: 'block',
-                    fontSize: '0.8125rem',
-                    fontWeight: 600,
-                    color: '#334155',
-                    marginBottom: '0.4rem',
-                  }}
-                >
-                  E-mail institucional
-                </label>
-                <input
-                  id="email"
-                  name="email"
-                  type="email"
-                  required
-                  autoComplete="email"
-                  value={email}
-                  onFocus={() => setFocusedField('email')}
-                  onBlur={() => setFocusedField(null)}
-                  onChange={(e) => setEmail(e.target.value)}
-                  placeholder="admin@embrapa.br"
-                  style={inputStyle('email')}
-                />
-              </div>
+            <span className={apiBadgeConfig.className} title="Status da API">
+              <span className="bh-api-dot" aria-hidden="true" />
+              <span>{apiBadgeConfig.label}</span>
+            </span>
+          </div>
 
-              <div>
-                <div
-                  style={{
-                    display: 'flex',
-                    alignItems: 'center',
-                    justifyContent: 'space-between',
-                    marginBottom: '0.4rem',
-                  }}
-                >
-                  <label
-                    htmlFor="senha"
-                    style={{
-                      fontSize: '0.8125rem',
-                      fontWeight: 600,
-                      color: '#334155',
-                    }}
-                  >
-                    Senha
-                  </label>
-                  <button
-                    type="button"
-                    onClick={() => setShowPassword((prev) => !prev)}
-                    style={{
-                      fontFamily: FONT_STACK,
-                      background: 'none',
-                      border: 'none',
-                      padding: 0,
-                      fontSize: '0.75rem',
-                      fontWeight: 600,
-                      color: '#187049',
-                      cursor: 'pointer',
-                      transition: 'opacity 150ms ease',
-                    }}
-                  >
-                    {showPassword ? 'Ocultar senha' : 'Mostrar senha'}
-                  </button>
-                </div>
+          <form onSubmit={handleSubmit} className="bh-login-form" noValidate>
+            <div className="bh-field-group">
+              <label htmlFor="login-email" className="bh-field-label">
+                E-mail institucional
+              </label>
+              <input
+                id="login-email"
+                type="email"
+                autoComplete="username"
+                value={email}
+                onChange={(e) => setEmail(e.target.value)}
+                placeholder="nome@embrapa.br"
+                disabled={loading}
+                className="bh-input"
+              />
+            </div>
 
+            <div className="bh-field-group">
+              <label htmlFor="login-senha" className="bh-field-label">
+                Senha
+              </label>
+              <div className="bh-password-wrap">
                 <input
-                  id="senha"
-                  name="senha"
+                  id="login-senha"
                   type={showPassword ? 'text' : 'password'}
-                  required
                   autoComplete="current-password"
                   value={senha}
-                  onFocus={() => setFocusedField('senha')}
-                  onBlur={() => setFocusedField(null)}
                   onChange={(e) => setSenha(e.target.value)}
                   placeholder="Digite sua senha"
-                  style={inputStyle('senha')}
+                  disabled={loading}
+                  className="bh-input bh-password-input"
                 />
+                <button
+                  type="button"
+                  onClick={() => setShowPassword((prev) => !prev)}
+                  disabled={loading}
+                  aria-label={showPassword ? 'Ocultar senha' : 'Mostrar senha'}
+                  title={showPassword ? 'Ocultar senha' : 'Mostrar senha'}
+                  className="bh-password-toggle"
+                >
+                  {showPassword ? '🙈' : '👁️'}
+                </button>
               </div>
+            </div>
 
-              <label
-                style={{
-                  display: 'flex',
-                  alignItems: 'center',
-                  gap: '0.5rem',
-                  fontSize: '0.8125rem',
-                  fontWeight: 400,
-                  color: '#475569',
-                  cursor: 'pointer',
-                  userSelect: 'none',
-                }}
-              >
+            <div className="bh-login-options">
+              <label className="bh-checkbox-label">
                 <input
                   type="checkbox"
                   checked={salvarEmail}
                   onChange={(e) => setSalvarEmail(e.target.checked)}
+                  disabled={loading}
                 />
-                <span>Salvar e-mail neste navegador</span>
+                <span>Lembrar e-mail neste navegador</span>
               </label>
+            </div>
 
-              {apiOnline === false && !checkingApi && (
-                <div
-                  role="alert"
-                  style={{
-                    borderRadius: '10px',
-                    border: '1px solid #fde68a',
-                    backgroundColor: '#fffbeb',
-                    padding: '0.7rem 0.9rem',
-                    fontSize: '0.8125rem',
-                    color: '#78350f',
-                    display: 'flex',
-                    alignItems: 'center',
-                    justifyContent: 'space-between',
-                    gap: '0.5rem',
-                  }}
-                >
-                  <span>API indisponível no backend. Verifique a porta 3000.</span>
-                  <button
-                    type="button"
-                    onClick={verifyApi}
-                    style={{
-                      fontFamily: FONT_STACK,
-                      background: 'none',
-                      border: 'none',
-                      fontWeight: 700,
-                      textDecoration: 'underline',
-                      cursor: 'pointer',
-                      color: 'inherit',
-                    }}
-                  >
-                    Testar
-                  </button>
-                </div>
-              )}
+            {error && (
+              <div role="alert" className="bh-login-error">
+                {error}
+              </div>
+            )}
 
-              {error && (
-                <div
-                  role="alert"
-                  style={{
-                    borderRadius: '10px',
-                    border: '1px solid #fecaca',
-                    backgroundColor: '#fef2f2',
-                    padding: '0.7rem 0.9rem',
-                    fontSize: '0.8125rem',
-                    fontWeight: 600,
-                    color: '#b91c1c',
-                  }}
-                >
-                  {error}
-                </div>
-              )}
+            <button
+              type="submit"
+              disabled={loading}
+              className="bh-btn bh-btn-primary bh-login-submit"
+            >
+              {loading ? 'Autenticando...' : 'Entrar no Sistema'}
+            </button>
+          </form>
 
-              <button
-                type="submit"
-                disabled={loading}
-                style={{
-                  width: '100%',
-                  fontFamily: FONT_STACK,
-                  WebkitFontSmoothing: 'antialiased',
-                  borderRadius: '10px',
-                  border: 'none',
-                  backgroundColor: '#187049',
-                  color: '#ffffff',
-                  padding: '0.78rem 1rem',
-                  fontSize: '0.9375rem',
-                  fontWeight: 700,
-                  letterSpacing: '0.01em',
-                  cursor: loading ? 'not-allowed' : 'pointer',
-                  opacity: loading ? 0.65 : 1,
-                  boxShadow: '0 4px 12px rgba(24, 112, 73, 0.22)',
-                  transition:
-                    'background-color 160ms ease, transform 140ms ease, opacity 160ms ease, box-shadow 160ms ease',
-                }}
-              >
-                {loading ? 'Autenticando...' : 'Entrar no Sistema'}
-              </button>
-            </form>
-          </section>
-        </div>
+          <div className="bh-login-footer-note">
+            <span>BAG &amp; Herbário Inteligente</span>
+            <span>Acesso restrito a usuários autorizados</span>
+          </div>
+        </section>
       </div>
     </div>
   );
