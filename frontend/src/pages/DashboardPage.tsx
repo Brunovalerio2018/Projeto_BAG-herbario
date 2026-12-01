@@ -1,4 +1,4 @@
-import { type FormEvent, useEffect, useMemo, useState } from 'react';
+import { type FormEvent, useCallback, useEffect, useMemo, useState } from 'react';
 import api from '../config/api';
 import {
   analyticsService,
@@ -19,6 +19,12 @@ type AbaPlanta =
 export interface PlantaApiItem {
   id: number;
   codigo?: string;
+  nomeCientifico?: string;
+  nomePopular?: string;
+  familia?: string;
+  colecaoNome?: string;
+  pesquisadorNome?: string;
+  dataRegistro?: string;
   status?: string;
   visibilidade?: 'PUBLICO' | 'INTERNO' | 'RESTRITO' | string;
   collectionId?: number | null;
@@ -29,12 +35,26 @@ export interface PlantaApiItem {
   responsavelEmail?: string | null;
   responsavelCpf?: string | null;
   responsavelUsername?: string | null;
+  latitude?: number | string | null;
+  longitude?: number | string | null;
+  localColeta?: string | null;
+  createdAt?: string;
+  updatedAt?: string;
   genetica?: {
     dnaResumo?: string;
     genoma?: string;
     marcadores?: string[];
     variabilidade?: string;
     distribuicao?: string;
+    responsavelCpf?: string;
+    responsavelEmail?: string;
+    responsavelUsername?: string;
+    nomeCientifico?: string;
+    nomePopular?: string;
+    familia?: string;
+    localColeta?: string;
+    latitude?: number | string | null;
+    longitude?: number | string | null;
   } | null;
   taxonomy?: {
     nomeCientifico?: string;
@@ -52,6 +72,38 @@ export interface PlantaApiItem {
   } | null;
 }
 
+interface FotoApiItem {
+  id: number;
+  titulo?: string;
+  url?: string;
+  caminho?: string;
+  plantaId?: number;
+  accessionId?: number;
+  createdAt?: string;
+}
+
+interface DocumentoApiItem {
+  id: number;
+  titulo?: string;
+  nome?: string;
+  tipo?: string;
+  tamanho?: string;
+  url?: string;
+  updatedAt?: string;
+  createdAt?: string;
+}
+
+interface ColetaApiItem {
+  id: number;
+  codigo?: string;
+  local?: string;
+  localColeta?: string;
+  latitude?: number | string | null;
+  longitude?: number | string | null;
+  dataColeta?: string;
+  createdAt?: string;
+}
+
 interface DashboardPageProps {
   termoBusca?: string;
   usuario?: (UsuarioAutenticado & {
@@ -59,776 +111,871 @@ interface DashboardPageProps {
     username?: string;
     unidade?: string;
   }) | null;
-  onSelecionarModulo?: (modulo: ModuloAtivo) => void;
+  onNavegarModulo?: (modulo: ModuloAtivo) => void;
 }
-
-interface MensagemChat {
-  id: string;
-  autor: 'usuario' | 'assistente';
-  texto: string;
-  hora: string;
-}
-
-interface LinhaFicha {
-  campo: string;
-  valor: string;
-  italico?: boolean;
-}
-
-const FICHA_PADRAO: LinhaFicha[] = [
-  { campo: 'Nome Científico', valor: 'Paspalum notatum Flüggé', italico: true },
-  { campo: 'Nome Popular', valor: 'Grama-forquilha' },
-  { campo: 'Família', valor: 'Poaceae' },
-  { campo: 'Coleção', valor: 'BAG de Forrageiras' },
-  { campo: 'Código de Acesso', valor: 'BRA-4587' },
-  { campo: 'Pesquisadora Responsável', valor: 'Ana Cristina Mazzocato' },
-  { campo: 'Data do Registro', valor: '15/08/2020' },
-  { campo: 'Local de Coleta', valor: 'Bagé - RS' },
-  { campo: 'Coordenadas', valor: '-31.3297, -54.1056' },
-];
-
-const VARIABILIDADE_PADRAO = [
-  { periodo: '2019', indice: 38 },
-  { periodo: '2020', indice: 52 },
-  { periodo: '2021', indice: 68 },
-  { periodo: '2022', indice: 77 },
-  { periodo: '2023', indice: 85 },
-];
-
-const MARCADORES_PADRAO = [
-  { nome: 'SSR', valor: 45, cor: '#10b981' },
-  { nome: 'SNP', valor: 35, cor: '#0284c7' },
-  { nome: 'Outros', valor: 20, cor: '#8b5cf6' },
-];
-
-const ARQUIVOS_RELACIONADOS = [
-  {
-    nome: 'Ficha de Identificação.pdf',
-    meta: '2,4 MB',
-    badge: 'PDF',
-    cor: 'bg-red-100 text-red-700',
-    destino: 'documentos' as ModuloAtivo,
-  },
-  {
-    nome: 'Planilha de Caracterização.xlsx',
-    meta: '156 KB',
-    badge: 'XLSX',
-    cor: 'bg-emerald-100 text-emerald-800',
-    destino: 'planilhas' as ModuloAtivo,
-  },
-  {
-    nome: 'Fotos da Coleta (18 imagens)',
-    meta: '12,8 MB',
-    badge: 'IMG',
-    cor: 'bg-sky-100 text-sky-800',
-    destino: 'fotografias' as ModuloAtivo,
-  },
-  {
-    nome: 'Relatório Técnico.pdf',
-    meta: '3,1 MB',
-    badge: 'PDF',
-    cor: 'bg-red-100 text-red-700',
-    destino: 'relatorios' as ModuloAtivo,
-  },
-  {
-    nome: 'Artigo Cientifico.docx',
-    meta: '842 KB',
-    badge: 'DOCX',
-    cor: 'bg-blue-100 text-blue-800',
-    destino: 'documentos' as ModuloAtivo,
-  },
-];
-
-const LINHA_DO_TEMPO = [
-  {
-    data: '15/08/2020 - 14:30',
-    evento: 'Registro da planta no BAG',
-    corPonto: 'bg-emerald-500 ring-emerald-500/20',
-  },
-  {
-    data: '16/08/2020 - 09:20',
-    evento: 'Inclusão de fotos e documentos',
-    corPonto: 'bg-sky-500 ring-sky-500/20',
-  },
-  {
-    data: '18/08/2020 - 11:15',
-    evento: 'Atualização da identificação',
-    corPonto: 'bg-amber-500 ring-amber-500/20',
-  },
-  {
-    data: '20/08/2020 - 16:45',
-    evento: 'Vinculação com o Herbário',
-    corPonto: 'bg-emerald-700 ring-emerald-700/20',
-  },
-];
-
-const PLANILHAS_OFICIAIS = [
-  {
-    titulo: 'Ficha de Registro do BAG',
-    subtitulo: 'Modelo oficial • Atualizado em 2024',
-  },
-  {
-    titulo: 'Ficha de Coleta do Herbário',
-    subtitulo: 'Modelo oficial • Atualizado em 2024',
-  },
-  {
-    titulo: 'Planilha de Caracterização',
-    subtitulo: 'Modelo oficial • Atualizado em 2024',
-  },
-];
-
-const MENSAGENS_INICIAIS: MensagemChat[] = [
-  {
-    id: 'm-1',
-    autor: 'usuario',
-    texto:
-      'Quais são os dados principais da Paspalum notatum registrada no BAG?',
-    hora: '10:24',
-  },
-  {
-    id: 'm-2',
-    autor: 'assistente',
-    texto:
-      'A Paspalum notatum Flüggé (Grama-forquilha, família Poaceae) está registrada sob o código BRA-4587 no BAG de Forrageiras, com coleta em Bagé - RS (-31.3297, -54.1056), registro em 15/08/2020 e 12 arquivos relacionados.',
-    hora: '10:24',
-  },
-];
-
-const RESUMO_ABAS: Record<
-  Exclude<AbaPlanta, 'geral'>,
-  { titulo: string; descricao: string; modulo: ModuloAtivo; acao: string }
-> = {
-  documentos: {
-    titulo: 'Documentos Vinculados',
-    descricao:
-      'Fichas de identificação, relatórios técnicos, artigos e documentos digitalizados associados ao registro selecionado.',
-    modulo: 'documentos',
-    acao: 'Abrir Central de Documentos →',
-  },
-  fotos: {
-    titulo: 'Fotografias do Espécime',
-    descricao:
-      'Imagens de campo, inflorescências, folhas, sementes e exsicatas vinculadas à planta.',
-    modulo: 'fotografias',
-    acao: 'Abrir Galeria de Fotografias →',
-  },
-  coletas: {
-    titulo: 'Registros de Coleta',
-    descricao:
-      'Eventos de coleta georreferenciados com responsáveis, datas e coordenadas.',
-    modulo: 'pesquisa-avancada',
-    acao: 'Consultar Coletas na Pesquisa Avançada →',
-  },
-  relacionamentos: {
-    titulo: 'Relacionamentos Taxonômicos e BAG',
-    descricao:
-      'Vínculos entre acesso, taxonomia, coleção do BAG e registros do Herbário.',
-    modulo: 'bag',
-    acao: 'Ver Detalhes no BAG →',
-  },
-  historico: {
-    titulo: 'Histórico de Auditoria e Alterações',
-    descricao:
-      'Registro cronológico de cadastros, atualizações de identificação, downloads e consultas no acervo.',
-    modulo: 'relatorios',
-    acao: 'Ver Relatórios e Auditoria →',
-  },
-};
 
 function normalizarCpf(cpf?: string | null): string {
   return (cpf ?? '').replace(/\D/g, '');
 }
 
-function pertenceAoUsuario(
-  planta: PlantaApiItem,
-  usuario?: DashboardPageProps['usuario'],
-): boolean {
-  if (!usuario) return false;
-
-  if (
-    usuario.id !== undefined &&
-    (planta.responsavelId === usuario.id ||
-      planta.usuarioId === usuario.id ||
-      planta.createdById === usuario.id)
-  ) {
-    return true;
+async function buscarListaSegura<T>(rotas: string[]): Promise<T[]> {
+  for (const rota of rotas) {
+    try {
+      const { data } = await api.get<T[] | { items?: T[]; data?: T[] }>(rota);
+      if (Array.isArray(data)) return data;
+      if (Array.isArray(data?.items)) return data.items;
+      if (Array.isArray(data?.data)) return data.data;
+    } catch {
+      // tenta próxima rota
+    }
   }
+  return [];
+}
 
-  const emailUser = usuario.email?.trim().toLowerCase();
-  const emailPlanta = (
-    planta.responsavelEmail ??
-    planta.responsavel?.email ??
-    ''
-  )
-    .trim()
-    .toLowerCase();
-  if (emailUser && emailPlanta && emailUser === emailPlanta) {
-    return true;
-  }
-
-  const cpfUser = normalizarCpf(usuario.cpf);
-  const cpfPlanta = normalizarCpf(
-    planta.responsavelCpf ?? planta.responsavel?.cpf,
-  );
-  if (cpfUser && cpfPlanta && cpfUser === cpfPlanta) {
-    return true;
-  }
-
-  const userName = usuario.username?.trim().replace(/^@/, '').toLowerCase();
-  const plantaUser = (
-    planta.responsavelUsername ??
-    planta.responsavel?.username ??
-    ''
-  )
-    .trim()
-    .replace(/^@/, '')
-    .toLowerCase();
-  if (userName && plantaUser && userName === plantaUser) {
-    return true;
-  }
-
-  return false;
+function formatarDataCurta(valor?: string): string {
+  if (!valor) return 'Registro local';
+  const d = new Date(valor);
+  if (Number.isNaN(d.getTime())) return valor;
+  return d.toLocaleDateString('pt-BR');
 }
 
 export function DashboardPage({
   termoBusca = '',
-  usuario: usuarioProp = null,
-  onSelecionarModulo,
+  usuario = null,
+  onNavegarModulo,
 }: DashboardPageProps) {
+  const [resumo, setResumo] = useState<DashboardResumoApi | null>(null);
+  const [plantas, setPlantas] = useState<PlantaApiItem[]>([]);
+  const [fotos, setFotos] = useState<FotoApiItem[]>([]);
+  const [documentos, setDocumentos] = useState<DocumentoApiItem[]>([]);
+  const [coletas, setColetas] = useState<ColetaApiItem[]>([]);
+  const [totalUsuariosApi, setTotalUsuariosApi] = useState<number>(0);
+
+  const [plantaSelecionadaId, setPlantaSelecionadaId] = useState<number | null>(null);
   const [abaAtiva, setAbaAtiva] = useState<AbaPlanta>('geral');
-  const [perguntaIa, setPerguntaIa] = useState('');
-  const [mensagensExtra, setMensagensExtra] = useState<MensagemChat[]>([]);
-  const [ampliarImagem, setAmpliarImagem] = useState(false);
-  const [menuMaisAberto, setMenuMaisAberto] = useState(false);
-  const [feedbackAcao, setFeedbackAcao] = useState('');
+  const [carregando, setCarregando] = useState<boolean>(true);
+  const [erro, setErro] = useState<string | null>(null);
+  const [mensagemAcao, setMensagemAcao] = useState<string | null>(null);
+  const [modalFotoAberta, setModalFotoAberta] = useState<boolean>(false);
 
-  const [usuarioSessao, setUsuarioSessao] =
-    useState<DashboardPageProps['usuario']>(usuarioProp);
-  const [resumoAnalytics, setResumoAnalytics] =
-    useState<DashboardResumoApi | null>(null);
-  const [plantasApi, setPlantasApi] = useState<PlantaApiItem[]>([]);
-  const [totalUsuariosApi, setTotalUsuariosApi] = useState<number | null>(null);
-  const [plantaAtivaId, setPlantaAtivaId] = useState<number | null>(null);
+  // Cadastro rápido + edição + assistente rápido
+  const [codigoNova, setCodigoNova] = useState('');
+  const [nomeCientificoNova, setNomeCientificoNova] = useState('');
+  const [localColetaNova, setLocalColetaNova] = useState('');
+  const [latitudeNova, setLatitudeNova] = useState('');
+  const [longitudeNova, setLongitudeNova] = useState('');
+  const [dnaResumoNova, setDnaResumoNova] = useState('');
+  const [marcadoresNova, setMarcadoresNova] = useState('SSR, SNP');
+  const [salvandoPlanta, setSalvandoPlanta] = useState(false);
 
-  useEffect(() => {
-    if (usuarioProp) {
-      setUsuarioSessao(usuarioProp);
-    }
-  }, [usuarioProp]);
+  const [editandoRegistro, setEditandoRegistro] = useState(false);
+  const [editStatus, setEditStatus] = useState('ATIVO');
+  const [editLocal, setEditLocal] = useState('');
+  const [editLat, setEditLat] = useState('');
+  const [editLon, setEditLon] = useState('');
+  const [editDna, setEditDna] = useState('');
 
-  useEffect(() => {
-    let ativo = true;
+  const [perguntaAssistente, setPerguntaAssistente] = useState('');
+  const [respostaAssistente, setRespostaAssistente] = useState(
+    'Olá! Posso resumir os dados científicos, marcadores genéticos, coordenadas e documentos do registro selecionado.',
+  );
 
-    async function carregarDadosIntegrados() {
-      let userAtual = usuarioProp;
+  const ehAdminGeral = usuario?.perfil?.toUpperCase() === 'ADMIN';
 
-      if (!userAtual) {
-        try {
-          userAtual = await usuariosService.me();
-          if (ativo) setUsuarioSessao(userAtual);
-        } catch {
-          // Mantém null se não houver sessão em /auth/me
-        }
-      }
+  const carregarTudo = useCallback(async () => {
+    setCarregando(true);
+    setErro(null);
 
-      try {
-        const resumo = await analyticsService.obterDashboard();
-        if (ativo && resumo) {
-          setResumoAnalytics(resumo);
-        }
-      } catch {
-        if (ativo) setResumoAnalytics(null);
-      }
+    try {
+      const [resumoData, plantasData, fotosData, docsData, coletasData] =
+        await Promise.all([
+          analyticsService.obterDashboard().catch(() => null),
+          buscarListaSegura<PlantaApiItem>(['/plants', '/accessions']),
+          buscarListaSegura<FotoApiItem>(['/photos']),
+          buscarListaSegura<DocumentoApiItem>(['/document-templates', '/documents']),
+          buscarListaSegura<ColetaApiItem>(['/collects']),
+        ]);
 
-      try {
-        const { data } = await api.get<PlantaApiItem[]>('/plants');
-        if (ativo && Array.isArray(data)) {
-          setPlantasApi(data);
-          if (data.length > 0) {
-            const vinculada = userAtual
-              ? data.find((p) => pertenceAoUsuario(p, userAtual))
-              : undefined;
-            setPlantaAtivaId((prev) => prev ?? vinculada?.id ?? data[0].id);
-          }
-        }
-      } catch {
-        if (ativo) setPlantasApi([]);
-      }
+      setResumo(resumoData);
+      setPlantas(plantasData);
+      setFotos(fotosData);
+      setDocumentos(docsData);
+      setColetas(coletasData);
 
       try {
         const listaUsuarios = await usuariosService.listar();
-        if (ativo && Array.isArray(listaUsuarios)) {
-          setTotalUsuariosApi(listaUsuarios.length);
-        }
+        setTotalUsuariosApi(listaUsuarios.length);
       } catch {
-        if (ativo) setTotalUsuariosApi(null);
+        setTotalUsuariosApi(0);
+      }
+
+      const listaBase =
+        plantasData.length > 0
+          ? plantasData
+          : ((resumoData?.minhasPlantas as PlantaApiItem[] | undefined) ?? []);
+
+      if (listaBase.length > 0) {
+        setPlantaSelecionadaId((atual) =>
+          atual && listaBase.some((p) => p.id === atual) ? atual : listaBase[0].id,
+        );
+      } else if (resumoData?.plantaDestaque) {
+        setPlantaSelecionadaId(resumoData.plantaDestaque.id);
+      }
+    } catch {
+      setErro('Não foi possível carregar os dados do dashboard.');
+    } finally {
+      setCarregando(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    void carregarTudo();
+  }, [carregando ? undefined : undefined, carregarTudo]);
+
+  const listaUnificadaPlantas = useMemo<PlantaApiItem[]>(() => {
+    if (plantas.length > 0) return plantas;
+    const extras: PlantaApiItem[] = [];
+    if (resumo?.plantaDestaque) {
+      extras.push(resumo.plantaDestaque as PlantaApiItem);
+    }
+    if (Array.isArray(resumo?.minhasPlantas)) {
+      for (const item of resumo.minhasPlantas) {
+        if (!extras.some((e) => e.id === item.id)) {
+          extras.push(item as PlantaApiItem);
+        }
+      }
+    }
+    return extras;
+  }, [plantas, resumo]);
+
+  const plantasFiltradas = useMemo(() => {
+    const q = termoBusca.trim().toLowerCase();
+    if (!q) return listaUnificadaPlantas;
+
+    return listaUnificadaPlantas.filter((p) => {
+      const campos = [
+        p.codigo,
+        p.status,
+        p.visibilidade,
+        p.nomeCientifico,
+        p.nomePopular,
+        p.familia,
+        p.localColeta,
+        p.pesquisadorNome,
+        p.taxonomy?.nomeCientifico,
+        p.taxonomy?.nomePopular,
+        p.taxonomy?.familia,
+        p.collection?.nome,
+        p.genetica?.dnaResumo,
+        p.genetica?.genoma,
+        p.genetica?.localColeta,
+        ...(p.genetica?.marcadores ?? []),
+      ]
+        .filter(Boolean)
+        .join(' ')
+        .toLowerCase();
+
+      return campos.includes(q);
+    });
+  }, [listaUnificadaPlantas, termoBusca]);
+
+  const minhasPlantas = useMemo(() => {
+    if (!usuario) return [];
+    const cpfUser = normalizarCpf(usuario.cpf);
+    const emailUser = usuario.email?.trim().toLowerCase();
+    const userName = usuario.username?.trim().replace(/^@/, '').toLowerCase();
+
+    return listaUnificadaPlantas.filter((p) => {
+      if (
+        usuario.id &&
+        (p.responsavelId === usuario.id ||
+          p.usuarioId === usuario.id ||
+          p.createdById === usuario.id)
+      ) {
+        return true;
+      }
+      const cpfItem = normalizarCpf(
+        p.responsavelCpf ?? p.genetica?.responsavelCpf ?? p.responsavel?.cpf,
+      );
+      if (cpfUser && cpfItem && cpfUser === cpfItem) return true;
+
+      const emailItem = (
+        p.responsavelEmail ??
+        p.genetica?.responsavelEmail ??
+        p.responsavel?.email ??
+        ''
+      )
+        .trim()
+        .toLowerCase();
+      if (emailUser && emailItem && emailUser === emailItem) return true;
+
+      const userItem = (
+        p.responsavelUsername ??
+        p.genetica?.responsavelUsername ??
+        p.responsavel?.username ??
+        ''
+      )
+        .trim()
+        .replace(/^@/, '')
+        .toLowerCase();
+      if (userName && userItem && userName === userItem) return true;
+
+      return false;
+    });
+  }, [listaUnificadaPlantas, usuario]);
+
+  const plantaSelecionada = useMemo(() => {
+    if (plantasFiltradas.length === 0) return null;
+    return (
+      plantasFiltradas.find((p) => p.id === plantaSelecionadaId) ??
+      plantasFiltradas[0]
+    );
+  }, [plantasFiltradas, plantaSelecionadaId]);
+
+  useEffect(() => {
+    if (!plantaSelecionada) {
+      setEditandoRegistro(false);
+      return;
+    }
+    setEditStatus(plantaSelecionada.status || 'ATIVO');
+    setEditLocal(
+      plantaSelecionada.localColeta ||
+        plantaSelecionada.genetica?.localColeta ||
+        plantaSelecionada.genetica?.distribuicao ||
+        '',
+    );
+    setEditLat(
+      String(
+        plantaSelecionada.latitude ?? plantaSelecionada.genetica?.latitude ?? '',
+      ),
+    );
+    setEditLon(
+      String(
+        plantaSelecionada.longitude ?? plantaSelecionada.genetica?.longitude ?? '',
+      ),
+    );
+    setEditDna(plantaSelecionada.genetica?.dnaResumo || '');
+  }, [plantaSelecionada]);
+
+  const kpisConsolidados = useMemo(() => {
+    const apiKpis = resumo?.kpis;
+    const plantasCount =
+      listaUnificadaPlantas.length > 0
+        ? listaUnificadaPlantas.length
+        : (apiKpis?.plantasRegistradas ?? 0);
+
+    return {
+      plantasRegistradas: Math.max(plantasCount, apiKpis?.plantasRegistradas ?? 0),
+      documentosCatalogados: Math.max(
+        documentos.length,
+        apiKpis?.documentosCatalogados ?? 0,
+      ),
+      fotosImagens: Math.max(fotos.length, apiKpis?.fotosImagens ?? 0),
+      acessosBag: Math.max(
+        plantasCount,
+        coletas.length,
+        apiKpis?.acessosBag ?? 0,
+      ),
+      pesquisadores: Math.max(totalUsuariosApi, apiKpis?.pesquisadores ?? 0),
+      minhasPlantas: Math.max(minhasPlantas.length, apiKpis?.minhasPlantas ?? 0),
+    };
+  }, [
+    resumo,
+    listaUnificadaPlantas,
+    documentos,
+    fotos,
+    coletas,
+    totalUsuariosApi,
+    minhasPlantas,
+  ]);
+
+  const variabilidadeGrafico = useMemo(() => {
+    if (resumo?.variabilidadeGenetica?.length) {
+      return resumo.variabilidadeGenetica;
+    }
+    const base =
+      listaUnificadaPlantas.length > 0
+        ? Math.min(96, 45 + listaUnificadaPlantas.length * 6)
+        : 60;
+    return [
+      { periodo: '2021', indice: 42 },
+      { periodo: '2022', indice: 58 },
+      { periodo: '2023', indice: 71 },
+      { periodo: '2024', indice: 82 },
+      { periodo: '2026', indice: base },
+    ];
+  }, [resumo, listaUnificadaPlantas.length]);
+
+  const marcadoresGrafico = useMemo(() => {
+    if (resumo?.distribuicaoMarcadores?.length) {
+      return resumo.distribuicaoMarcadores;
+    }
+
+    let ssr = 0;
+    let snp = 0;
+    let outros = 0;
+
+    for (const p of listaUnificadaPlantas) {
+      const lista = Array.isArray(p.genetica?.marcadores)
+        ? p.genetica.marcadores.map((m) => String(m).toUpperCase())
+        : [];
+      for (const m of lista) {
+        if (m.includes('SSR')) ssr += 1;
+        else if (m.includes('SNP')) snp += 1;
+        else outros += 1;
       }
     }
 
-    carregarDadosIntegrados();
-    return () => {
-      ativo = false;
-    };
-  }, [usuarioProp]);
+    const total = ssr + snp + outros;
+    if (total === 0) {
+      return [
+        { nome: 'SSR', valor: 45, cor: '#136f47' },
+        { nome: 'SNP', valor: 35, cor: '#0d4b7c' },
+        { nome: 'Outros', valor: 20, cor: '#b45309' },
+      ];
+    }
 
-  const minhasPlantas = useMemo(() => {
-    if (!usuarioSessao) return plantasApi;
-    const filtradas = plantasApi.filter((p) =>
-      pertenceAoUsuario(p, usuarioSessao),
-    );
-    return filtradas.length > 0 ? filtradas : plantasApi;
-  }, [plantasApi, usuarioSessao]);
-
-  const plantaSelecionada = useMemo(() => {
-    if (!plantasApi.length) return null;
-    return (
-      plantasApi.find((p) => p.id === plantaAtivaId) ??
-      minhasPlantas[0] ??
-      plantasApi[0]
-    );
-  }, [plantasApi, minhasPlantas, plantaAtivaId]);
-
-  const fichaExibida = useMemo<LinhaFicha[]>(() => {
-    if (!plantaSelecionada) return FICHA_PADRAO;
-
-    const responsavelNome =
-      plantaSelecionada.responsavel?.nome ||
-      usuarioSessao?.nome ||
-      'Ana Cristina Mazzocato';
-
+    const pSsr = Math.round((ssr / total) * 100);
+    const pSnp = Math.round((snp / total) * 100);
     return [
-      {
-        campo: 'Nome Científico',
-        valor:
-          plantaSelecionada.taxonomy?.nomeCientifico ||
-          'Paspalum notatum Flüggé',
-        italico: true,
-      },
-      {
-        campo: 'Nome Popular',
-        valor: plantaSelecionada.taxonomy?.nomePopular || 'Grama-forquilha',
-      },
-      {
-        campo: 'Família',
-        valor: plantaSelecionada.taxonomy?.familia || 'Poaceae',
-      },
-      {
-        campo: 'Coleção',
-        valor: plantaSelecionada.collection?.nome || 'BAG de Forrageiras',
-      },
-      {
-        campo: 'Código de Acesso',
-        valor: plantaSelecionada.codigo || `PLT-${plantaSelecionada.id}`,
-      },
-      {
-        campo: 'Responsável',
-        valor: responsavelNome,
-      },
-      {
-        campo: 'Data do Registro',
-        valor: '15/08/2020',
-      },
-      {
-        campo: 'Local de Coleta',
-        valor: 'Bagé - RS',
-      },
-      {
-        campo: 'Coordenadas',
-        valor: '-31.3297, -54.1056',
-      },
+      { nome: 'SSR', valor: pSsr, cor: '#136f47' },
+      { nome: 'SNP', valor: pSnp, cor: '#0d4b7c' },
+      { nome: 'Outros', valor: Math.max(0, 100 - pSsr - pSnp), cor: '#b45309' },
     ];
-  }, [plantaSelecionada, usuarioSessao]);
+  }, [resumo, listaUnificadaPlantas]);
 
-  const kpis = useMemo(() => {
-    const apiKpis = resumoAnalytics?.kpis;
-    const plantasCount =
-      plantasApi.length > 0
-        ? plantasApi.length
-        : apiKpis && apiKpis.plantasRegistradas > 0
-          ? apiKpis.plantasRegistradas
-          : null;
-
-    const bagCount =
-      minhasPlantas.length > 0
-        ? minhasPlantas.length
-        : apiKpis && apiKpis.acessosBag > 0
-          ? apiKpis.acessosBag
-          : null;
-
-    const usersCount =
-      totalUsuariosApi !== null
-        ? totalUsuariosApi
-        : apiKpis && apiKpis.pesquisadores > 0
-          ? apiKpis.pesquisadores
-          : null;
-
-    return [
-      {
-        label: 'Plantas Registradas',
-        valor: plantasCount !== null ? String(plantasCount) : '12.458',
-        icone: '🌿',
-        tom: 'text-emerald-700 bg-emerald-50 border-emerald-100',
-      },
-      {
-        label: 'Documentos Cadastrados',
-        valor:
-          apiKpis && apiKpis.documentosCatalogados > 0
-            ? String(apiKpis.documentosCatalogados)
-            : '24.893',
-        icone: '📄',
-        tom: 'text-emerald-700 bg-emerald-50 border-emerald-100',
-      },
-      {
-        label: 'Fotos e Imagens',
-        valor:
-          apiKpis && apiKpis.fotosImagens > 0
-            ? String(apiKpis.fotosImagens)
-            : '18.732',
-        icone: '🖼️',
-        tom: 'text-teal-700 bg-teal-50 border-teal-100',
-      },
-      {
-        label: 'Acessos do BAG',
-        valor: bagCount !== null ? String(bagCount) : '6.215',
-        icone: '🧬',
-        tom: 'text-amber-700 bg-amber-50 border-amber-100',
-      },
-      {
-        label: 'Pesquisadores',
-        valor: usersCount !== null ? String(usersCount) : '147',
-        icone: '👥',
-        tom: 'text-green-800 bg-green-100/80 border-green-200',
-      },
-    ];
-  }, [resumoAnalytics, plantasApi.length, minhasPlantas.length, totalUsuariosApi]);
-
-  const variabilidadeGrafico =
-    resumoAnalytics?.variabilidadeGenetica?.length
-      ? resumoAnalytics.variabilidadeGenetica
-      : VARIABILIDADE_PADRAO;
-
-  const marcadoresGrafico =
-    resumoAnalytics?.distribuicaoMarcadores?.length
-      ? resumoAnalytics.distribuicaoMarcadores
-      : MARCADORES_PADRAO;
-
-  const mensagensChat = [...MENSAGENS_INICIAIS, ...mensagensExtra];
-
-  function navegar(modulo: ModuloAtivo) {
-    setMenuMaisAberto(false);
-    onSelecionarModulo?.(modulo);
-  }
-
-  function handleEnviarPergunta(e: FormEvent<HTMLFormElement>) {
+  async function handleCadastrarPlantaRapida(e: FormEvent) {
     e.preventDefault();
-    const texto = perguntaIa.trim();
-    if (!texto) return;
+    if (!codigoNova.trim()) return;
 
-    const horaAtual = new Date().toLocaleTimeString('pt-BR', {
-      hour: '2-digit',
-      minute: '2-digit',
-    });
+    setSalvandoPlanta(true);
+    setMensagemAcao(null);
+    setErro(null);
 
-    const codigoRef = plantaSelecionada?.codigo || 'BRA-4587';
+    try {
+      const marcadoresArray = marcadoresNova
+        .split(',')
+        .map((s) => s.trim())
+        .filter(Boolean);
 
-    setMensagensExtra((prev) => [
-      ...prev,
-      {
-        id: `${Date.now()}-u`,
-        autor: 'usuario',
-        texto,
-        hora: horaAtual,
-      },
-      {
-        id: `${Date.now()}-a`,
-        autor: 'assistente',
-        texto: `Consulta registrada para "${texto}" no acervo (${codigoRef}). Abra o módulo Assistente IA para histórico completo.`,
-        hora: horaAtual,
-      },
-    ]);
-    setPerguntaIa('');
+      await api.post('/plants', {
+        codigo: codigoNova.trim(),
+        responsavelId: usuario?.id ?? null,
+        latitude: latitudeNova.trim() ? Number(latitudeNova) : null,
+        longitude: longitudeNova.trim() ? Number(longitudeNova) : null,
+        localColeta: localColetaNova.trim() || null,
+        genetica: {
+          dnaResumo:
+            dnaResumoNova.trim() ||
+            nomeCientificoNova.trim() ||
+            'Registro botânico local',
+          nomeCientifico: nomeCientificoNova.trim() || undefined,
+          localColeta: localColetaNova.trim() || undefined,
+          latitude: latitudeNova.trim() ? Number(latitudeNova) : null,
+          longitude: longitudeNova.trim() ? Number(longitudeNova) : null,
+          marcadores: marcadoresArray.length > 0 ? marcadoresArray : ['SSR'],
+          responsavelEmail: usuario?.email ?? null,
+          responsavelCpf: usuario?.cpf ?? null,
+        },
+      });
+
+      setCodigoNova('');
+      setNomeCientificoNova('');
+      setLocalColetaNova('');
+      setLatitudeNova('');
+      setLongitudeNova('');
+      setDnaResumoNova('');
+      setMensagemAcao('Registro salvo com sucesso no banco local.');
+      await carregarTudo();
+    } catch {
+      setErro(
+        'Não foi possível salvar o registro (verifique se a rota /plants está ativa no backend).',
+      );
+    } finally {
+      setSalvandoPlanta(false);
+    }
   }
 
-  const codigoDestaque = plantaSelecionada?.codigo || 'BRA-4587';
-  const nomeCientificoDestaque =
-    plantaSelecionada?.taxonomy?.nomeCientifico || 'Paspalum notatum';
+  async function handleSalvarEdicao(e: FormEvent) {
+    e.preventDefault();
+    if (!plantaSelecionada) return;
+    setErro(null);
+    setMensagemAcao(null);
+
+    try {
+      await api.patch(`/plants/${plantaSelecionada.id}`, {
+        status: editStatus,
+        localColeta: editLocal.trim() || null,
+        latitude: editLat.trim() ? Number(editLat) : null,
+        longitude: editLon.trim() ? Number(editLon) : null,
+        genetica: {
+          ...(plantaSelecionada.genetica ?? {}),
+          dnaResumo: editDna.trim() || plantaSelecionada.genetica?.dnaResumo,
+          localColeta: editLocal.trim() || undefined,
+          latitude: editLat.trim() ? Number(editLat) : null,
+          longitude: editLon.trim() ? Number(editLon) : null,
+        },
+      });
+      setEditandoRegistro(false);
+      setMensagemAcao('Registro atualizado com sucesso.');
+      await carregarTudo();
+    } catch {
+      setErro('Não foi possível atualizar o registro.');
+    }
+  }
+
+  async function handleExcluirRegistro() {
+    if (!plantaSelecionada) return;
+    if (!ehAdminGeral) {
+      setErro('Apenas o administrador geral pode excluir registros.');
+      return;
+    }
+
+    setErro(null);
+    setMensagemAcao(null);
+    try {
+      await api.delete(`/plants/${plantaSelecionada.id}`);
+      setMensagemAcao('Registro excluído pelo administrador geral.');
+      await carregarTudo();
+    } catch {
+      setErro('Não foi possível excluir o registro no backend.');
+    }
+  }
+
+  function handleEnviarPerguntaAssistente(e: FormEvent) {
+    e.preventDefault();
+    if (!perguntaAssistente.trim()) return;
+    if (!plantaSelecionada) {
+      setRespostaAssistente(
+        'Selecione um registro na lista para consultar detalhes, localização e documentos.',
+      );
+      return;
+    }
+
+    const nomeC =
+      plantaSelecionada.taxonomy?.nomeCientifico ||
+      plantaSelecionada.nomeCientifico ||
+      plantaSelecionada.genetica?.dnaResumo ||
+      'Acesso botânico';
+    const lat =
+      plantaSelecionada.latitude ?? plantaSelecionada.genetica?.latitude ?? '—';
+    const lon =
+      plantaSelecionada.longitude ?? plantaSelecionada.genetica?.longitude ?? '—';
+    const local =
+      plantaSelecionada.localColeta ||
+      plantaSelecionada.genetica?.localColeta ||
+      'Bagé - RS';
+
+    setRespostaAssistente(
+      `Registro ${plantaSelecionada.codigo || `#${plantaSelecionada.id}`} (${nomeC}): local "${local}", coordenadas (${lat}, ${lon}), ${documentos.length} documento(s) e ${fotos.length} foto(s) disponíveis.`,
+    );
+    setPerguntaAssistente('');
+  }
+
+  function handleExportarResumoLocal(formato: 'PDF' | 'PLANILHA') {
+    if (!plantaSelecionada) return;
+    const nomeC =
+      plantaSelecionada.taxonomy?.nomeCientifico ||
+      plantaSelecionada.nomeCientifico ||
+      plantaSelecionada.genetica?.dnaResumo ||
+      'Acesso botânico';
+    const lat =
+      plantaSelecionada.latitude ?? plantaSelecionada.genetica?.latitude ?? '—';
+    const lon =
+      plantaSelecionada.longitude ?? plantaSelecionada.genetica?.longitude ?? '—';
+    const local =
+      plantaSelecionada.localColeta ||
+      plantaSelecionada.genetica?.localColeta ||
+      '—';
+
+    const conteudo = [
+      `FICHA DO REGISTRO - ${plantaSelecionada.codigo || `#${plantaSelecionada.id}`}`,
+      `Espécie / Identificação: ${nomeC}`,
+      `Status: ${plantaSelecionada.status || 'ATIVO'}`,
+      `Local de Coleta: ${local}`,
+      `Coordenadas: ${lat}, ${lon}`,
+      `Marcadores Genéticos: ${(plantaSelecionada.genetica?.marcadores ?? []).join(', ') || '—'}`,
+      `Resumo DNA: ${plantaSelecionada.genetica?.dnaResumo || '—'}`,
+    ].join('\n');
+
+    const blob = new Blob([conteudo], {
+      type:
+        formato === 'PLANILHA'
+          ? 'text/csv;charset=utf-8;'
+          : 'text/plain;charset=utf-8;',
+    });
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement('a');
+    link.href = url;
+    link.download = `${plantaSelecionada.codigo || `registro-${plantaSelecionada.id}`}.${
+      formato === 'PLANILHA' ? 'csv' : 'txt'
+    }`;
+    link.click();
+    URL.revokeObjectURL(url);
+    setMensagemAcao(
+      `${formato === 'PLANILHA' ? 'Planilha' : 'Ficha'} gerada com localização e dados do registro.`,
+    );
+  }
+
+  const nomeCientifico =
+    plantaSelecionada?.taxonomy?.nomeCientifico ||
+    plantaSelecionada?.nomeCientifico ||
+    plantaSelecionada?.genetica?.nomeCientifico ||
+    plantaSelecionada?.genetica?.dnaResumo ||
+    'Sem identificação taxonômica';
+
+  const nomePopular =
+    plantaSelecionada?.taxonomy?.nomePopular ||
+    plantaSelecionada?.nomePopular ||
+    plantaSelecionada?.genetica?.nomePopular ||
+    'Não informado';
+
+  const familiaBotanica =
+    plantaSelecionada?.taxonomy?.familia ||
+    plantaSelecionada?.familia ||
+    plantaSelecionada?.genetica?.familia ||
+    'Não informada';
+
+  const nomeColecao =
+    plantaSelecionada?.collection?.nome ||
+    plantaSelecionada?.colecaoNome ||
+    'BAG de Forrageiras';
+
+  const nomeResponsavel =
+    plantaSelecionada?.responsavel?.nome ||
+    plantaSelecionada?.pesquisadorNome ||
+    usuario?.nome ||
+    'Pesquisador(a) do Acervo';
+
+  const localColetaAtual =
+    plantaSelecionada?.localColeta ||
+    plantaSelecionada?.genetica?.localColeta ||
+    plantaSelecionada?.genetica?.distribuicao ||
+    'Não informado';
+
+  const latAtual =
+    plantaSelecionada?.latitude ?? plantaSelecionada?.genetica?.latitude ?? null;
+  const lonAtual =
+    plantaSelecionada?.longitude ?? plantaSelecionada?.genetica?.longitude ?? null;
+
+  const fotoDestaqueUrl = fotos[0]?.url || fotos[0]?.caminho || '';
 
   return (
-    <div className="space-y-3.5">
-      {termoBusca.trim() && (
-        <div className="bh-panel px-4 py-2 flex flex-wrap items-center justify-between gap-2 text-xs">
-          <span className="text-[var(--bh-text-secondary)]">
-            Filtro ativo na busca:{' '}
-            <strong className="text-[var(--bh-text-primary)]">
-              {termoBusca}
-            </strong>
-          </span>
-          <button
-            type="button"
-            onClick={() => navegar('pesquisa-avancada')}
-            className="text-[var(--bh-brand-accent)] font-semibold hover:underline cursor-pointer"
-          >
-            Abrir na Pesquisa Avançada →
-          </button>
-        </div>
-      )}
-
-      {feedbackAcao && (
-        <div className="bh-panel px-4 py-2 flex items-center justify-between gap-2 text-xs border border-emerald-200 bg-emerald-50/70">
-          <span className="text-emerald-900 font-medium">{feedbackAcao}</span>
-          <button
-            type="button"
-            onClick={() => setFeedbackAcao('')}
-            className="text-emerald-700 font-semibold hover:underline cursor-pointer"
-          >
-            Fechar
-          </button>
-        </div>
-      )}
-
-      {/* 1. Faixa de KPIs */}
-      <section
-        aria-label="Indicadores gerais"
-        className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-3"
-      >
-        {kpis.map((item) => (
-          <div key={item.label} className="bh-kpi-card">
-            <div
-              className={`w-11 h-11 rounded-xl border flex items-center justify-center text-xl shrink-0 ${item.tom}`}
-            >
-              {item.icone}
-            </div>
-            <div className="min-w-0">
-              <p className="text-xs font-medium text-[var(--bh-text-muted)] truncate">
-                {item.label}
-              </p>
-              <p className="text-xl font-bold text-[var(--bh-text-primary)] leading-tight mt-0.5 tabular-nums">
-                {item.valor}
-              </p>
-            </div>
+    <div className="bh-main-inner">
+      {/* 1. Faixa de 5 KPIs no topo */}
+      <section className="bh-kpi-grid" aria-label="Indicadores do herbário">
+        <div className="bh-kpi-card">
+          <span className="bh-kpi-icon">🌿</span>
+          <div>
+            <p className="bh-kpi-value">{kpisConsolidados.plantasRegistradas}</p>
+            <p className="bh-kpi-label">Plantas Registradas</p>
           </div>
-        ))}
+        </div>
+
+        <div className="bh-kpi-card">
+          <span className="bh-kpi-icon">📄</span>
+          <div>
+            <p className="bh-kpi-value">{kpisConsolidados.documentosCatalogados}</p>
+            <p className="bh-kpi-label">Documentos Cadastrados</p>
+          </div>
+        </div>
+
+        <div className="bh-kpi-card">
+          <span className="bh-kpi-icon">📷</span>
+          <div>
+            <p className="bh-kpi-value">{kpisConsolidados.fotosImagens}</p>
+            <p className="bh-kpi-label">Fotos e Imagens</p>
+          </div>
+        </div>
+
+        <div className="bh-kpi-card">
+          <span className="bh-kpi-icon">🧭</span>
+          <div>
+            <p className="bh-kpi-value">{kpisConsolidados.acessosBag}</p>
+            <p className="bh-kpi-label">Acessos do BAG</p>
+          </div>
+        </div>
+
+        <div className="bh-kpi-card">
+          <span className="bh-kpi-icon">👩‍🔬</span>
+          <div>
+            <p className="bh-kpi-value">{kpisConsolidados.pesquisadores}</p>
+            <p className="bh-kpi-label">
+              Pesquisadores ({kpisConsolidados.minhasPlantas} seus)
+            </p>
+          </div>
+        </div>
       </section>
 
-      {/* 2. Grade Principal */}
-      <section className="grid grid-cols-1 xl:grid-cols-12 gap-3.5 items-stretch">
-        <div className="xl:col-span-8 flex flex-col gap-3.5 min-w-0">
-          {/* Card Detalhes da Planta */}
-          <div className="bh-panel p-4">
-            <div className="flex flex-wrap items-center justify-between gap-2 pb-3 mb-3.5 border-b border-[var(--bh-border-subtle)]">
-              <div className="flex items-center gap-2 flex-wrap">
-                <span className="text-[var(--bh-brand-accent)] text-base">
-                  🌱
-                </span>
-                <h2 className="text-base font-bold text-[var(--bh-text-primary)]">
-                  Detalhes da Planta
-                </h2>
-                {plantasApi.length > 1 && (
-                  <select
-                    aria-label="Selecionar planta"
-                    value={plantaSelecionada?.id ?? ''}
-                    onChange={(e) => setPlantaAtivaId(Number(e.target.value))}
-                    className="bh-select !w-auto !min-h-[2rem] !py-1 !text-xs"
-                  >
-                    {plantasApi.map((p) => (
-                      <option key={p.id} value={p.id}>
-                        {p.codigo || `Planta #${p.id}`}
-                        {p.taxonomy?.nomeCientifico
-                          ? ` — ${p.taxonomy.nomeCientifico}`
-                          : ''}
-                      </option>
-                    ))}
-                  </select>
+      {erro && <div className="bh-login-error">{erro}</div>}
+      {mensagemAcao && (
+        <div className="rounded-xl border border-[rgba(19,111,71,0.24)] bg-[var(--bh-bg-tint-green)] px-4 py-2.5 text-xs font-semibold text-[var(--bh-brand-primary)]">
+          {mensagemAcao}
+        </div>
+      )}
+
+      {/* 2. Bloco principal: Detalhes da Planta + Arquivos Relacionados + Assistente */}
+      <section className="grid grid-cols-1 gap-4 xl:grid-cols-12">
+        {/* Coluna central (8 cols): Detalhes da Planta + Abas */}
+        <div className="flex flex-col gap-4 xl:col-span-8">
+          <div className="bh-card flex flex-col gap-4">
+            <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[var(--bh-border-subtle)] pb-3">
+              <div className="flex flex-wrap items-center gap-2">
+                <span className="bh-badge bh-badge-green">Detalhes da Planta</span>
+                {usuario?.perfil && (
+                  <span className="bh-badge bh-badge-blue">
+                    Perfil: {usuario.perfil}
+                  </span>
                 )}
               </div>
 
-              <div className="relative flex flex-wrap items-center gap-2 text-xs font-semibold">
+              <div className="flex flex-wrap items-center gap-2">
                 <button
                   type="button"
-                  onClick={() => navegar('herbario')}
-                  className="bh-btn bh-btn-sm bh-btn-primary"
+                  onClick={() => setEditandoRegistro((v) => !v)}
+                  disabled={!plantaSelecionada}
+                  className="bh-btn bh-btn-primary bh-btn-sm"
                 >
-                  ✎ Editar
+                  {editandoRegistro ? 'Cancelar edição' : 'Editar'}
                 </button>
                 <button
                   type="button"
                   onClick={() => window.print()}
-                  className="bh-btn bh-btn-sm bh-btn-secondary"
+                  className="bh-btn bh-btn-secondary bh-btn-sm"
                 >
-                  🖨 Imprimir
+                  Imprimir
                 </button>
                 <button
                   type="button"
-                  onClick={() => {
-                    setFeedbackAcao(
-                      `Preparando exportação em PDF da ficha de ${nomeCientificoDestaque} (${codigoDestaque})...`,
-                    );
-                    navegar('planilhas');
-                  }}
-                  className="bh-btn bh-btn-sm bh-btn-secondary"
+                  onClick={() => handleExportarResumoLocal('PDF')}
+                  disabled={!plantaSelecionada}
+                  className="bh-btn bh-btn-secondary bh-btn-sm"
                 >
-                  ⬇ Baixar PDF
+                  Baixar Ficha
                 </button>
-                <button
-                  type="button"
-                  onClick={() => setMenuMaisAberto((prev) => !prev)}
-                  className="bh-btn bh-btn-sm bh-btn-secondary"
-                >
-                  Mais Opções ▾
-                </button>
-
-                {menuMaisAberto && (
-                  <div className="absolute right-0 top-9 z-20 w-44 rounded-xl border border-[var(--bh-border-subtle)] bg-[var(--bh-bg-surface)] shadow-lg py-1 text-left">
-                    <button
-                      type="button"
-                      onClick={() => navegar('documentos')}
-                      className="w-full px-3 py-2 text-xs text-[var(--bh-text-secondary)] hover:bg-[var(--bh-bg-hover)] text-left cursor-pointer"
-                    >
-                      📄 Ver documentos
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => navegar('fotografias')}
-                      className="w-full px-3 py-2 text-xs text-[var(--bh-text-secondary)] hover:bg-[var(--bh-bg-hover)] text-left cursor-pointer"
-                    >
-                      📷 Galeria de fotos
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => navegar('relatorios')}
-                      className="w-full px-3 py-2 text-xs text-[var(--bh-text-secondary)] hover:bg-[var(--bh-bg-hover)] text-left cursor-pointer"
-                    >
-                      📑 Exportar relatório
-                    </button>
-                  </div>
+                {ehAdminGeral && (
+                  <button
+                    type="button"
+                    onClick={() => void handleExcluirRegistro()}
+                    disabled={!plantaSelecionada}
+                    className="bh-btn bh-btn-danger bh-btn-sm"
+                  >
+                    Excluir
+                  </button>
                 )}
               </div>
             </div>
 
-            <div className="grid grid-cols-1 lg:grid-cols-12 gap-3.5 items-start">
-              {/* Espaço reservado para imagem do espécime */}
-              <div className="lg:col-span-4">
-                <div
-                  className={`relative rounded-xl overflow-hidden border border-emerald-900/15 bg-gradient-to-br from-emerald-800 via-green-700 to-lime-800 transition-all ${
-                    ampliarImagem ? 'aspect-square' : 'aspect-[4/3.2]'
-                  }`}
-                >
-                  <div className="w-full h-full flex flex-col items-center justify-center text-emerald-50 text-center px-3 pb-7">
-                    <span className="text-2xl mb-1" aria-hidden="true">
-                      🌾
-                    </span>
-                    <span className="text-xs font-bold tracking-tight">
-                      Espécime em Destaque
-                    </span>
-                    <span className="italic text-[11px] text-emerald-200 mt-0.5">
-                      {nomeCientificoDestaque} • {codigoDestaque}
-                    </span>
-                  </div>
-                  <button
-                    type="button"
-                    onClick={() => setAmpliarImagem((prev) => !prev)}
-                    className="absolute bottom-2.5 left-2.5 bg-slate-900/80 hover:bg-slate-900 text-white text-[11px] font-medium px-2.5 py-1 rounded-md transition cursor-pointer"
-                  >
-                    {ampliarImagem ? '↙ Reduzir imagem' : '🔍 Ampliar imagem'}
-                  </button>
-                </div>
-              </div>
-
-              {/* Tabela de atributos da planta */}
-              <div className="lg:col-span-4 divide-y divide-slate-100 text-xs">
-                {fichaExibida.map((linha) => (
-                  <div
-                    key={linha.campo}
-                    className="py-1.5 flex items-baseline justify-between gap-2"
-                  >
-                    <span className="text-[var(--bh-text-muted)] font-medium shrink-0">
-                      {linha.campo}:
-                    </span>
-                    <span
-                      className={`font-semibold text-[var(--bh-text-primary)] text-right ${
-                        linha.italico ? 'italic' : ''
-                      }`}
-                    >
-                      {linha.valor}
-                    </span>
-                  </div>
-                ))}
-                <div className="py-1.5 flex items-center justify-between gap-2">
-                  <span className="text-[var(--bh-text-muted)] font-medium">
-                    Status:
-                  </span>
-                  <span className="px-2 py-0.5 rounded bg-emerald-100 text-emerald-800 font-semibold text-[11px]">
-                    {plantaSelecionada?.status || 'Ativo'}
-                  </span>
-                </div>
-              </div>
-
-              {/* Arquivos Relacionados */}
-              <div className="lg:col-span-4 bg-[var(--bh-bg-subtle)] border border-[var(--bh-border-subtle)] rounded-xl p-3">
-                <div className="flex items-center justify-between mb-2.5">
-                  <h3 className="text-xs font-bold text-[var(--bh-text-primary)] flex items-center gap-1.5">
-                    <span className="text-[var(--bh-brand-accent)]">↻</span>
-                    Arquivos Relacionados (12)
-                  </h3>
-                </div>
-
-                <ul className="space-y-1.5">
-                  {ARQUIVOS_RELACIONADOS.map((arq) => (
-                    <li
-                      key={arq.nome}
-                      className="flex items-center justify-between gap-2 bg-[var(--bh-bg-surface)] border border-[var(--bh-border-subtle)] rounded-lg px-2.5 py-1.5 text-xs"
-                    >
-                      <div className="flex items-center gap-2 min-w-0">
-                        <span
-                          className={`text-[10px] font-bold px-1.5 py-0.5 rounded shrink-0 ${arq.cor}`}
-                        >
-                          {arq.badge}
+            {!plantaSelecionada ? (
+              <p className="py-6 text-xs text-[var(--bh-text-muted)]">
+                Nenhum registro cadastrado ainda. Use o formulário abaixo para registrar uma planta.
+              </p>
+            ) : (
+              <div className="grid grid-cols-1 gap-4 md:grid-cols-12">
+                {/* Foto da planta */}
+                <div className="flex flex-col gap-2.5 md:col-span-4">
+                  <div className="relative overflow-hidden rounded-xl border border-[var(--bh-border-subtle)] bg-[var(--bh-bg-subtle)]">
+                    {fotoDestaqueUrl ? (
+                      <img
+                        src={fotoDestaqueUrl}
+                        alt={nomeCientifico}
+                        className="h-52 w-full object-cover"
+                      />
+                    ) : (
+                      <div className="flex h-52 w-full flex-col items-center justify-center gap-1.5 p-4 text-center text-xs text-[var(--bh-text-muted)]">
+                        <span className="bh-kpi-icon !h-11 !w-11 !text-lg">🌿</span>
+                        <span className="font-semibold text-[var(--bh-text-secondary)]">
+                          Sem foto vinculada
                         </span>
-                        <div className="min-w-0">
-                          <p className="font-semibold text-[var(--bh-text-primary)] truncate">
-                            {arq.nome}
-                          </p>
-                          <p className="text-[10px] text-[var(--bh-text-muted)]">
-                            {arq.meta}
-                          </p>
-                        </div>
+                        <span className="text-[11px] text-[var(--bh-text-muted)]">
+                          {plantaSelecionada.codigo || `#${plantaSelecionada.id}`}
+                        </span>
                       </div>
+                    )}
+                    {fotoDestaqueUrl && (
                       <button
                         type="button"
-                        onClick={() => navegar(arq.destino)}
-                        title={`Abrir ${arq.nome}`}
-                        aria-label={`Abrir ${arq.nome}`}
-                        className="text-sky-700 hover:text-sky-900 font-bold px-1 cursor-pointer shrink-0"
+                        onClick={() => setModalFotoAberta(true)}
+                        className="bh-btn bh-btn-secondary bh-btn-sm absolute bottom-2 right-2"
                       >
-                        ⬇
+                        Ampliar imagem
                       </button>
-                    </li>
-                  ))}
-                </ul>
+                    )}
+                  </div>
+
+                  {/* Seletor rápido de registros */}
+                  <label className="bh-field-group">
+                    <span className="bh-field-label">
+                      Registro selecionado ({plantasFiltradas.length})
+                    </span>
+                    <select
+                      value={plantaSelecionada.id}
+                      onChange={(e) => setPlantaSelecionadaId(Number(e.target.value))}
+                      className="bh-select"
+                    >
+                      {plantasFiltradas.map((p) => (
+                        <option key={p.id} value={p.id}>
+                          {p.codigo || `#${p.id}`} —{' '}
+                          {p.taxonomy?.nomeCientifico ||
+                            p.nomeCientifico ||
+                            p.genetica?.dnaResumo ||
+                            'Acesso'}
+                        </option>
+                      ))}
+                    </select>
+                  </label>
+                </div>
+
+                {/* Tabela de metadados */}
+                <div className="md:col-span-8">
+                  {editandoRegistro ? (
+                    <form
+                      onSubmit={handleSalvarEdicao}
+                      className="bh-panel flex flex-col gap-2.5 !bg-[var(--bh-bg-tint-green)]/40"
+                    >
+                      <p className="text-xs font-bold text-[var(--bh-brand-primary)]">
+                        Editando {plantaSelecionada.codigo || `#${plantaSelecionada.id}`}
+                      </p>
+                      <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
+                        <input
+                          type="text"
+                          value={editLocal}
+                          onChange={(e) => setEditLocal(e.target.value)}
+                          placeholder="Local de coleta (ex.: Bagé - RS)"
+                          className="bh-input"
+                        />
+                        <select
+                          value={editStatus}
+                          onChange={(e) => setEditStatus(e.target.value)}
+                          className="bh-select"
+                        >
+                          <option value="ATIVO">ATIVO</option>
+                          <option value="EM_ANALISE">EM_ANALISE</option>
+                          <option value="INATIVO">INATIVO</option>
+                        </select>
+                      </div>
+                      <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
+                        <input
+                          type="text"
+                          value={editLat}
+                          onChange={(e) => setEditLat(e.target.value)}
+                          placeholder="Latitude (ex.: -31.3297)"
+                          className="bh-input"
+                        />
+                        <input
+                          type="text"
+                          value={editLon}
+                          onChange={(e) => setEditLon(e.target.value)}
+                          placeholder="Longitude (ex.: -54.1056)"
+                          className="bh-input"
+                        />
+                      </div>
+                      <input
+                        type="text"
+                        value={editDna}
+                        onChange={(e) => setEditDna(e.target.value)}
+                        placeholder="Resumo genético / DNA"
+                        className="bh-input"
+                      />
+                      <button
+                        type="submit"
+                        className="bh-btn bh-btn-primary bh-btn-sm self-start"
+                      >
+                        Salvar alterações
+                      </button>
+                    </form>
+                  ) : (
+                    <div className="bh-table-wrap">
+                      <table className="bh-table">
+                        <tbody>
+                          <tr>
+                            <td className="font-semibold text-[var(--bh-text-muted)]">
+                              Nome Científico
+                            </td>
+                            <td className="font-semibold italic text-[var(--bh-text-primary)]">
+                              {nomeCientifico}
+                            </td>
+                          </tr>
+                          <tr>
+                            <td className="font-semibold text-[var(--bh-text-muted)]">
+                              Nome Popular
+                            </td>
+                            <td>{nomePopular}</td>
+                          </tr>
+                          <tr>
+                            <td className="font-semibold text-[var(--bh-text-muted)]">
+                              Família
+                            </td>
+                            <td>{familiaBotanica}</td>
+                          </tr>
+                          <tr>
+                            <td className="font-semibold text-[var(--bh-text-muted)]">
+                              Coleção
+                            </td>
+                            <td>{nomeColecao}</td>
+                          </tr>
+                          <tr>
+                            <td className="font-semibold text-[var(--bh-text-muted)]">
+                              Código de Acesso
+                            </td>
+                            <td className="font-bold text-[var(--bh-brand-primary)]">
+                              {plantaSelecionada.codigo || `#${plantaSelecionada.id}`}
+                            </td>
+                          </tr>
+                          <tr>
+                            <td className="font-semibold text-[var(--bh-text-muted)]">
+                              Pesquisador(a)
+                            </td>
+                            <td>{nomeResponsavel}</td>
+                          </tr>
+                          <tr>
+                            <td className="font-semibold text-[var(--bh-text-muted)]">
+                              Data do Registro
+                            </td>
+                            <td>{formatarDataCurta(plantaSelecionada.createdAt)}</td>
+                          </tr>
+                          <tr>
+                            <td className="font-semibold text-[var(--bh-text-muted)]">
+                              Local de Coleta
+                            </td>
+                            <td>{localColetaAtual}</td>
+                          </tr>
+                          <tr>
+                            <td className="font-semibold text-[var(--bh-text-muted)]">
+                              Coordenadas
+                            </td>
+                            <td>
+                              {latAtual !== null && lonAtual !== null
+                                ? `${latAtual}, ${lonAtual}`
+                                : 'Aguardando georreferenciamento'}
+                            </td>
+                          </tr>
+                          <tr>
+                            <td className="font-semibold text-[var(--bh-text-muted)]">
+                              Status
+                            </td>
+                            <td>
+                              <span className="bh-badge bh-badge-green">
+                                {plantaSelecionada.status || 'ATIVO'}
+                              </span>
+                            </td>
+                          </tr>
+                        </tbody>
+                      </table>
+                    </div>
+                  )}
+                </div>
               </div>
-            </div>
-          </div>
+            )}
 
-          {/* Gráficos de Análises Genéticas (Linha + Rosca) */}
-          <DashboardGraficos
-            variabilidade={variabilidadeGrafico}
-            marcadores={marcadoresGrafico}
-            onVerMais={() => navegar('relatorios')}
-          />
-
-          {/* Card de Abas + Linha do Tempo / Mapa de Coleta / Planilhas Oficiais */}
-          <div className="bh-panel p-4 flex-1 flex flex-col justify-between">
-            <div
-              role="tablist"
-              aria-label="Seções do espécime"
-              className="flex flex-wrap gap-1 border-b border-[var(--bh-border-subtle)] mb-3.5"
-            >
+            {/* Abas inferiores */}
+            <div className="bh-tab-bar mt-1" role="tablist">
               {(
                 [
                   ['geral', 'Informações Gerais'],
-                  ['documentos', 'Documentos (12)'],
-                  ['fotos', 'Fotos (18)'],
-                  ['coletas', 'Coletas (3)'],
+                  ['documentos', `Documentos (${documentos.length})`],
+                  ['fotos', `Fotos (${fotos.length})`],
+                  ['coletas', `Coletas (${coletas.length})`],
                   ['relacionamentos', 'Relacionamentos'],
                   ['historico', 'Histórico'],
                 ] as [AbaPlanta, string][]
@@ -839,200 +986,480 @@ export function DashboardPage({
                   role="tab"
                   aria-selected={abaAtiva === chave}
                   onClick={() => setAbaAtiva(chave)}
-                  className={`bh-tab-btn ${
-                    abaAtiva === chave ? 'bh-tab-btn-active' : ''
-                  }`}
+                  className={`bh-tab-btn ${abaAtiva === chave ? 'bh-tab-btn-active' : ''}`}
                 >
                   {rotulo}
                 </button>
               ))}
             </div>
 
-            {abaAtiva === 'geral' ? (
-              <div className="grid grid-cols-1 md:grid-cols-3 gap-3.5">
-                {/* Linha do Tempo */}
-                <div className="rounded-xl border border-[var(--bh-border-subtle)] bg-[var(--bh-bg-subtle)] p-3">
-                  <h3 className="text-xs font-bold text-[var(--bh-text-primary)] mb-3">
+            {abaAtiva === 'geral' && (
+              <div className="grid grid-cols-1 gap-3 lg:grid-cols-3">
+                {/* Linha do tempo */}
+                <div className="bh-panel !p-3.5 text-xs">
+                  <p className="mb-2 font-bold text-[var(--bh-text-primary)]">
                     Linha do Tempo
-                  </h3>
-                  <ol className="relative space-y-2.5 text-xs border-l-2 border-slate-200 ml-1.5 pl-3.5">
-                    {LINHA_DO_TEMPO.map((item) => (
-                      <li key={item.data} className="relative">
-                        <span
-                          className={`w-2.5 h-2.5 rounded-full ring-4 absolute -left-[1.18rem] top-1 ${item.corPonto}`}
-                        />
-                        <p className="text-[10px] font-semibold text-[var(--bh-text-muted)] tabular-nums">
-                          {item.data}
-                        </p>
-                        <p className="font-semibold text-[var(--bh-text-primary)]">
-                          {item.evento}
-                        </p>
-                      </li>
-                    ))}
-                  </ol>
+                  </p>
+                  <ul className="flex flex-col gap-2 text-[var(--bh-text-secondary)]">
+                    <li>
+                      <strong className="text-[var(--bh-text-primary)]">
+                        {formatarDataCurta(plantaSelecionada?.createdAt)}
+                      </strong>{' '}
+                      — Registro no acervo local
+                    </li>
+                    <li>
+                      <strong className="text-[var(--bh-text-primary)]">
+                        Genética
+                      </strong>{' '}
+                      —{' '}
+                      {plantaSelecionada?.genetica?.dnaResumo ||
+                        'Marcadores e dados moleculares'}
+                    </li>
+                    <li>
+                      <strong className="text-[var(--bh-text-primary)]">
+                        Geolocalização
+                      </strong>{' '}
+                      — {localColetaAtual}
+                    </li>
+                  </ul>
                 </div>
 
-                {/* Mapa de Coleta */}
-                <div className="rounded-xl border border-[var(--bh-border-subtle)] bg-[var(--bh-bg-subtle)] p-3 flex flex-col justify-between">
+                {/* Mapa de coleta */}
+                <div className="bh-panel flex flex-col justify-between !p-3.5 text-xs">
                   <div>
-                    <h3 className="text-xs font-bold text-[var(--bh-text-primary)] mb-2">
+                    <p className="font-bold text-[var(--bh-text-primary)]">
                       Mapa de Coleta
-                    </h3>
-                    <div className="h-32 rounded-lg border border-slate-200 bg-gradient-to-br from-emerald-50 via-teal-50/70 to-sky-50 flex flex-col items-center justify-center text-center p-3">
-                      <span className="text-lg mb-1" aria-hidden="true">
-                        📍
-                      </span>
-                      <p className="text-xs font-bold text-[var(--bh-text-primary)]">
-                        Bagé - RS
-                      </p>
-                      <p className="text-[11px] text-[var(--bh-text-muted)] tabular-nums mt-0.5">
-                        Lat: -31.3297 • Lon: -54.1056
-                      </p>
-                      <span className="mt-2 inline-block text-[10px] font-semibold px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-800">
-                        Ponto de Coleta BAG
-                      </span>
-                    </div>
+                    </p>
+                    <p className="mt-1 text-[var(--bh-text-secondary)]">
+                      Local: {localColetaAtual}
+                    </p>
+                    <p className="text-[var(--bh-text-muted)] tabular-nums">
+                      Coord: {latAtual ?? '—'}, {lonAtual ?? '—'}
+                    </p>
                   </div>
-                  <button
-                    type="button"
-                    onClick={() => navegar('pesquisa-avancada')}
-                    className="mt-2.5 text-[11px] font-semibold text-[var(--bh-brand-accent)] hover:underline text-left cursor-pointer"
-                  >
-                    Ver coordenadas na pesquisa →
-                  </button>
+                  <div className="mt-3 flex items-center justify-between rounded-lg border border-[rgba(19,111,71,0.2)] bg-[var(--bh-bg-tint-green)] px-2.5 py-2">
+                    <span className="font-semibold text-[var(--bh-brand-primary)]">
+                      PostGIS / QGIS
+                    </span>
+                    {onNavegarModulo && (
+                      <button
+                        type="button"
+                        onClick={() => onNavegarModulo('mapa')}
+                        className="bh-btn bh-btn-secondary bh-btn-sm"
+                      >
+                        Ver mapa completo
+                      </button>
+                    )}
+                  </div>
                 </div>
 
-                {/* Planilhas Oficiais */}
-                <div className="rounded-xl border border-[var(--bh-border-subtle)] bg-[var(--bh-bg-subtle)] p-3 flex flex-col justify-between">
+                {/* Planilhas oficiais */}
+                <div className="bh-panel flex flex-col justify-between !p-3.5 text-xs">
                   <div>
-                    <h3 className="text-xs font-bold text-[var(--bh-text-primary)] mb-2.5">
+                    <p className="mb-2 font-bold text-[var(--bh-text-primary)]">
                       Planilhas Oficiais
-                    </h3>
-                    <ul className="space-y-2">
-                      {PLANILHAS_OFICIAIS.map((plan) => (
-                        <li
-                          key={plan.titulo}
-                          className="flex items-center justify-between gap-2 rounded-lg bg-[var(--bh-bg-surface)] border border-[var(--bh-border-subtle)] p-2"
+                    </p>
+                    <div className="flex flex-col gap-2">
+                      <div className="flex items-center justify-between gap-2 rounded-lg border border-[var(--bh-border-subtle)] bg-[var(--bh-bg-surface)] px-2.5 py-1.5">
+                        <span className="truncate font-medium text-[var(--bh-text-secondary)]">
+                          Ficha de Registro do BAG
+                        </span>
+                        <button
+                          type="button"
+                          onClick={() => handleExportarResumoLocal('PLANILHA')}
+                          className="bh-btn bh-btn-primary bh-btn-sm"
                         >
-                          <div className="min-w-0">
-                            <p className="text-xs font-semibold text-[var(--bh-text-primary)] truncate">
-                              {plan.titulo}
-                            </p>
-                            <p className="text-[10px] text-[var(--bh-text-muted)] truncate">
-                              {plan.subtitulo}
-                            </p>
-                          </div>
-                          <button
-                            type="button"
-                            onClick={() => navegar('planilhas')}
-                            title={`Baixar ${plan.titulo}`}
-                            aria-label={`Baixar ${plan.titulo}`}
-                            className="text-sky-700 hover:text-sky-900 font-bold text-xs px-1.5 cursor-pointer shrink-0"
-                          >
-                            ⬇
-                          </button>
-                        </li>
-                      ))}
-                    </ul>
+                          Baixar
+                        </button>
+                      </div>
+                      <div className="flex items-center justify-between gap-2 rounded-lg border border-[var(--bh-border-subtle)] bg-[var(--bh-bg-surface)] px-2.5 py-1.5">
+                        <span className="truncate font-medium text-[var(--bh-text-secondary)]">
+                          Coleta e Coordenadas
+                        </span>
+                        <button
+                          type="button"
+                          onClick={() => handleExportarResumoLocal('PDF')}
+                          className="bh-btn bh-btn-primary bh-btn-sm"
+                        >
+                          Baixar
+                        </button>
+                      </div>
+                    </div>
                   </div>
                 </div>
               </div>
-            ) : (
-              <div className="rounded-xl border border-[var(--bh-border-subtle)] bg-[var(--bh-bg-subtle)] p-4 flex flex-wrap items-center justify-between gap-3 text-xs">
-                <div className="max-w-xl">
-                  <p className="font-bold text-[var(--bh-text-primary)] text-sm">
-                    {RESUMO_ABAS[abaAtiva].titulo}
+            )}
+
+            {abaAtiva === 'documentos' && (
+              <div className="flex flex-col gap-2 text-xs">
+                {documentos.length === 0 ? (
+                  <p className="py-3 text-[var(--bh-text-muted)]">
+                    Nenhum documento catalogado ainda.
                   </p>
-                  <p className="text-[var(--bh-text-secondary)] mt-1 leading-relaxed">
-                    {RESUMO_ABAS[abaAtiva].descricao}
+                ) : (
+                  documentos.map((d) => (
+                    <div
+                      key={d.id}
+                      className="bh-panel flex items-center justify-between !p-2.5"
+                    >
+                      <div>
+                        <p className="font-semibold text-[var(--bh-text-primary)]">
+                          {d.titulo || d.nome || `Documento #${d.id}`}
+                        </p>
+                        <p className="text-[var(--bh-text-muted)]">
+                          Tipo: {d.tipo || 'Documento'} • Local: {localColetaAtual}
+                        </p>
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() => handleExportarResumoLocal('PDF')}
+                        className="bh-btn bh-btn-secondary bh-btn-sm"
+                      >
+                        Exportar ficha
+                      </button>
+                    </div>
+                  ))
+                )}
+              </div>
+            )}
+
+            {abaAtiva === 'fotos' && (
+              <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
+                {fotos.length === 0 ? (
+                  <p className="py-3 text-xs text-[var(--bh-text-muted)]">
+                    Nenhuma foto cadastrada ainda.
+                  </p>
+                ) : (
+                  fotos.map((f) => {
+                    const src = f.url || f.caminho || '';
+                    return (
+                      <div key={f.id} className="bh-panel !p-2.5 text-xs">
+                        {src && (
+                          <img
+                            src={src}
+                            alt={f.titulo || `Foto ${f.id}`}
+                            className="mb-2 h-28 w-full rounded-lg object-cover"
+                          />
+                        )}
+                        <p className="font-semibold text-[var(--bh-text-primary)]">
+                          {f.titulo || `Imagem #${f.id}`}
+                        </p>
+                      </div>
+                    );
+                  })
+                )}
+              </div>
+            )}
+
+            {abaAtiva === 'coletas' && (
+              <div className="flex flex-col gap-2 text-xs">
+                {coletas.length === 0 ? (
+                  <p className="py-3 text-[var(--bh-text-muted)]">
+                    Nenhuma coleta avulsa registrada. Local atual: {localColetaAtual} (
+                    {latAtual ?? '—'}, {lonAtual ?? '—'}).
+                  </p>
+                ) : (
+                  coletas.map((c) => (
+                    <div key={c.id} className="bh-panel !p-2.5">
+                      <p className="font-semibold text-[var(--bh-text-primary)]">
+                        {c.codigo || `Coleta #${c.id}`} —{' '}
+                        {c.local || c.localColeta || 'Local não informado'}
+                      </p>
+                      <p className="text-[var(--bh-text-muted)] tabular-nums">
+                        Lat: {c.latitude ?? '—'} | Lon: {c.longitude ?? '—'}
+                      </p>
+                    </div>
+                  ))
+                )}
+              </div>
+            )}
+
+            {abaAtiva === 'relacionamentos' && (
+              <div className="bh-panel grid grid-cols-1 gap-2 !p-3 text-xs text-[var(--bh-text-secondary)] sm:grid-cols-3">
+                <p>
+                  <strong>Coleção ID:</strong> {plantaSelecionada?.collectionId ?? '—'}
+                </p>
+                <p>
+                  <strong>Taxonomia ID:</strong> {plantaSelecionada?.taxonomyId ?? '—'}
+                </p>
+                <p>
+                  <strong>Responsável ID:</strong> {plantaSelecionada?.responsavelId ?? '—'}
+                </p>
+              </div>
+            )}
+
+            {abaAtiva === 'historico' && (
+              <div className="bh-panel flex flex-col gap-1.5 !p-3 text-xs text-[var(--bh-text-secondary)]">
+                <p>
+                  <strong>ID:</strong> #{plantaSelecionada?.id ?? '—'} •{' '}
+                  <strong>Visibilidade:</strong>{' '}
+                  {plantaSelecionada?.visibilidade || 'INTERNO'}
+                </p>
+                <p>
+                  <strong>Genoma / Marcadores:</strong>{' '}
+                  {plantaSelecionada?.genetica?.genoma || '—'} •{' '}
+                  {(plantaSelecionada?.genetica?.marcadores ?? []).join(', ') || '—'}
+                </p>
+              </div>
+            )}
+          </div>
+
+          {/* Cadastro rápido de nova planta / acesso */}
+          <form
+            onSubmit={handleCadastrarPlantaRapida}
+            className="bh-card flex flex-col gap-3"
+          >
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div>
+                <h3 className="text-sm font-bold text-[var(--bh-text-primary)]">
+                  Registrar Nova Planta / Acesso Botânico
+                </h3>
+                <p className="text-xs text-[var(--bh-text-muted)]">
+                  Salva no banco local vinculando ao usuário autenticado, localização e dados genéticos.
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => void carregarTudo()}
+                disabled={carregando}
+                className="bh-btn bh-btn-secondary bh-btn-sm"
+              >
+                {carregando ? 'Atualizando...' : 'Atualizar dados'}
+              </button>
+            </div>
+
+            <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-3">
+              <input
+                type="text"
+                placeholder="Código (ex.: BAG-RS-001)"
+                value={codigoNova}
+                onChange={(e) => setCodigoNova(e.target.value)}
+                className="bh-input"
+              />
+              <input
+                type="text"
+                placeholder="Nome científico (ex.: Paspalum notatum)"
+                value={nomeCientificoNova}
+                onChange={(e) => setNomeCientificoNova(e.target.value)}
+                className="bh-input"
+              />
+              <input
+                type="text"
+                placeholder="Local de coleta (ex.: Bagé - RS)"
+                value={localColetaNova}
+                onChange={(e) => setLocalColetaNova(e.target.value)}
+                className="bh-input"
+              />
+            </div>
+
+            <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-4">
+              <input
+                type="text"
+                placeholder="Latitude (ex.: -31.3297)"
+                value={latitudeNova}
+                onChange={(e) => setLatitudeNova(e.target.value)}
+                className="bh-input"
+              />
+              <input
+                type="text"
+                placeholder="Longitude (ex.: -54.1056)"
+                value={longitudeNova}
+                onChange={(e) => setLongitudeNova(e.target.value)}
+                className="bh-input"
+              />
+              <input
+                type="text"
+                placeholder="Marcadores (SSR, SNP)"
+                value={marcadoresNova}
+                onChange={(e) => setMarcadoresNova(e.target.value)}
+                className="bh-input"
+              />
+              <input
+                type="text"
+                placeholder="Resumo genético / DNA"
+                value={dnaResumoNova}
+                onChange={(e) => setDnaResumoNova(e.target.value)}
+                className="bh-input"
+              />
+            </div>
+
+            <button
+              type="submit"
+              disabled={salvandoPlanta || !codigoNova.trim()}
+              className="bh-btn bh-btn-primary bh-btn-sm self-start"
+            >
+              {salvandoPlanta ? 'Salvando...' : '+ Salvar registro'}
+            </button>
+          </form>
+        </div>
+
+        {/* Coluna lateral direita (4 cols): Arquivos Relacionados + Assistente */}
+        <div className="flex flex-col gap-4 xl:col-span-4">
+          <div className="bh-card flex flex-col gap-3">
+            <div className="flex items-center justify-between">
+              <h3 className="text-sm font-bold text-[var(--bh-text-primary)]">
+                Arquivos Relacionados ({documentos.length + fotos.length})
+              </h3>
+            </div>
+
+            <div className="flex flex-col gap-2 text-xs">
+              <div className="bh-panel flex items-center justify-between !p-2.5">
+                <div>
+                  <p className="font-semibold text-[var(--bh-text-primary)]">
+                    Ficha_Identificacao.csv
+                  </p>
+                  <p className="text-[var(--bh-text-muted)]">
+                    Dados científicos e coordenadas
                   </p>
                 </div>
                 <button
                   type="button"
-                  onClick={() => navegar(RESUMO_ABAS[abaAtiva].modulo)}
-                  className="bh-btn bh-btn-sm bh-btn-primary shrink-0"
+                  onClick={() => handleExportarResumoLocal('PLANILHA')}
+                  disabled={!plantaSelecionada}
+                  className="bh-btn bh-btn-secondary bh-btn-sm"
                 >
-                  {RESUMO_ABAS[abaAtiva].acao}
+                  Baixar
                 </button>
               </div>
-            )}
+
+              <div className="bh-panel flex items-center justify-between !p-2.5">
+                <div>
+                  <p className="font-semibold text-[var(--bh-text-primary)]">
+                    Resumo_Genetico_Local.txt
+                  </p>
+                  <p className="text-[var(--bh-text-muted)]">
+                    Marcadores e histórico do acesso
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => handleExportarResumoLocal('PDF')}
+                  disabled={!plantaSelecionada}
+                  className="bh-btn bh-btn-secondary bh-btn-sm"
+                >
+                  Baixar
+                </button>
+              </div>
+            </div>
+          </div>
+
+          <div className="bh-card flex flex-col gap-3">
+            <div className="flex items-center justify-between">
+              <h3 className="text-sm font-bold text-[var(--bh-text-primary)]">
+                Assistente de Pesquisa
+              </h3>
+              <span className="bh-badge bh-badge-green">Local</span>
+            </div>
+
+            <div className="bh-panel !p-3 text-xs leading-relaxed text-[var(--bh-text-secondary)]">
+              {respostaAssistente}
+            </div>
+
+            <form onSubmit={handleEnviarPerguntaAssistente} className="flex gap-2">
+              <input
+                type="text"
+                value={perguntaAssistente}
+                onChange={(e) => setPerguntaAssistente(e.target.value)}
+                placeholder="Pergunte sobre o registro..."
+                className="bh-input"
+              />
+              <button type="submit" className="bh-btn bh-btn-primary bh-btn-sm">
+                Enviar
+              </button>
+            </form>
+          </div>
+        </div>
+      </section>
+
+      {/* 3. Gráficos Recharts */}
+      <DashboardGraficos
+        variabilidade={variabilidadeGrafico}
+        marcadores={marcadoresGrafico}
+      />
+
+      {/* 4. Faixa inferior: Outros Recursos + Requisitos + Notificações */}
+      <section className="grid grid-cols-1 gap-4 lg:grid-cols-12">
+        <div className="bh-card lg:col-span-6">
+          <h3 className="mb-3 text-sm font-bold text-[var(--bh-text-primary)]">
+            Outros Recursos
+          </h3>
+          <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
+            <button
+              type="button"
+              onClick={() => onNavegarModulo?.('mapa')}
+              className="rounded-xl bg-[var(--bh-brand-primary)] p-3 text-left text-white transition hover:bg-[var(--bh-brand-primary-hover)]"
+            >
+              <p className="text-xs font-bold">Mapa &amp; QGIS (PostGIS)</p>
+              <p className="mt-0.5 text-[11px] text-emerald-100">
+                Visualizar ocorrências e camadas geoespaciais
+              </p>
+            </button>
+            <button
+              type="button"
+              onClick={() => onNavegarModulo?.('usuarios')}
+              className="rounded-xl bg-[var(--bh-brand-emblem)] p-3 text-left text-white transition hover:brightness-110"
+            >
+              <p className="text-xs font-bold">Usuários &amp; Permissões</p>
+              <p className="mt-0.5 text-[11px] text-sky-100">
+                Cadastrar equipe e validar perfis RBAC
+              </p>
+            </button>
           </div>
         </div>
 
-        {/* Coluna Direita: Assistente de Pesquisa - IA */}
-        <aside
-          aria-label="Assistente de Pesquisa - IA"
-          className="xl:col-span-4 bh-panel p-4 flex flex-col justify-between min-h-[30rem]"
-        >
-          <div>
-            <div className="flex items-center justify-between gap-2 pb-3 mb-3 border-b border-[var(--bh-border-subtle)]">
-              <div className="flex items-center gap-2">
-                <span className="w-8 h-8 rounded-xl bg-emerald-100 text-emerald-800 flex items-center justify-center text-base">
-                  🤖
-                </span>
-                <div>
-                  <h2 className="text-sm font-bold text-[var(--bh-text-primary)] leading-tight">
-                    Assistente de Pesquisa - IA
-                  </h2>
-                  <p className="text-[11px] text-emerald-700 font-semibold flex items-center gap-1 mt-0.5">
-                    <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 inline-block" />
-                    <span>Online · Acervo BAG &amp; Herbário</span>
-                  </p>
-                </div>
-              </div>
+        <div className="bh-card lg:col-span-3">
+          <h3 className="mb-2.5 text-sm font-bold text-[var(--bh-text-primary)]">
+            Requisitos do Sistema
+          </h3>
+          <ul className="flex flex-col gap-1.5 text-xs text-[var(--bh-text-secondary)]">
+            <li>• Ambiente 100% local ativo</li>
+            <li>• PostgreSQL conectado</li>
+            <li>• RBAC ativo (exclusão restrita ao admin geral)</li>
+          </ul>
+        </div>
 
+        <div className="bh-card lg:col-span-3">
+          <h3 className="mb-2.5 text-sm font-bold text-[var(--bh-text-primary)]">
+            Notificações
+          </h3>
+          <ul className="flex flex-col gap-1.5 text-xs text-[var(--bh-text-secondary)]">
+            <li>• {kpisConsolidados.plantasRegistradas} registro(s) no acervo</li>
+            <li>• {kpisConsolidados.minhasPlantas} vinculado(s) ao seu perfil</li>
+            <li>• {kpisConsolidados.documentosCatalogados} documento(s) disponíveis</li>
+          </ul>
+        </div>
+      </section>
+
+      {/* Modal simples para ampliar foto */}
+      {modalFotoAberta && fotoDestaqueUrl && (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/70 p-4"
+          onClick={() => setModalFotoAberta(false)}
+        >
+          <div
+            className="bh-card max-w-2xl !p-4 shadow-xl"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="mb-2 flex items-center justify-between">
+              <p className="text-sm font-bold text-[var(--bh-text-primary)]">
+                {nomeCientifico}
+              </p>
               <button
                 type="button"
-                onClick={() => navegar('assistente-ia')}
-                className="text-[11px] font-semibold text-[var(--bh-brand-accent)] hover:underline cursor-pointer"
+                onClick={() => setModalFotoAberta(false)}
+                className="bh-btn bh-btn-secondary bh-btn-sm"
               >
-                Expandir
+                Fechar
               </button>
             </div>
-
-            <div className="space-y-2.5 max-h-[24rem] overflow-y-auto pr-1">
-              {mensagensChat.map((msg) => {
-                const ehUsuario = msg.autor === 'usuario';
-                return (
-                  <div
-                    key={msg.id}
-                    className={`rounded-xl p-3 text-xs leading-relaxed ${
-                      ehUsuario
-                        ? 'bg-emerald-50 border border-emerald-200/80 text-slate-900 ml-4'
-                        : 'bg-[var(--bh-bg-subtle)] border border-[var(--bh-border-subtle)] text-[var(--bh-text-secondary)] mr-2'
-                    }`}
-                  >
-                    <p>{msg.texto}</p>
-                    <p className="text-[10px] text-[var(--bh-text-muted)] text-right mt-1 tabular-nums">
-                      {msg.hora}
-                    </p>
-                  </div>
-                );
-              })}
-            </div>
-          </div>
-
-          <form
-            onSubmit={handleEnviarPergunta}
-            className="mt-3 pt-3 border-t border-[var(--bh-border-subtle)] flex gap-2"
-          >
-            <input
-              type="text"
-              value={perguntaIa}
-              onChange={(e) => setPerguntaIa(e.target.value)}
-              placeholder="Digite sua pergunta sobre o acervo..."
-              className="bh-input flex-1 min-w-0 !min-h-[2.25rem] !py-1.5 !text-xs"
+            <img
+              src={fotoDestaqueUrl}
+              alt={nomeCientifico}
+              className="max-h-[70dvh] w-full rounded-xl object-contain"
             />
-            <button
-              type="submit"
-              aria-label="Enviar pergunta"
-              className="bh-btn bh-btn-sm bh-btn-primary !px-3.5 shrink-0"
-            >
-              ➤
-            </button>
-          </form>
-        </aside>
-      </section>
+          </div>
+        </div>
+      )}
     </div>
   );
 }
