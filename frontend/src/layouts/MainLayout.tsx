@@ -6,9 +6,12 @@ export interface UsuarioLogado {
   id?: number;
   nome?: string;
   email?: string;
-  perfil?: 'ADMIN' | 'CURADOR' | 'PESQUISADOR' | 'COLABORADOR' | string;
+  cpf?: string;
+  username?: string;
+  perfil?: 'ADMIN' | 'CURADOR' | 'PESQUISADOR' | 'COLABORADOR' | 'CONSULTA' | string;
   unidade?: string;
   avatarUrl?: string;
+  ultimoAcesso?: string;
 }
 
 interface MainLayoutProps {
@@ -36,12 +39,29 @@ const ITENS_MENU: {
   { id: 'pesquisadores', label: 'Pesquisadores', icone: '👥' },
   { id: 'fotografias', label: 'Fotografias', icone: '📷' },
   { id: 'planilhas', label: 'Planilhas', icone: '📊' },
-  { id: 'pesquisa', label: 'Pesquisa Avançada', icone: '🔍' },
-  { id: 'assistente', label: 'Assistente IA', icone: '🤖', badge: 'NOVO' },
+  { id: 'pesquisa-avancada', label: 'Pesquisa Avançada', icone: '🔍' },
+  { id: 'assistente-ia', label: 'Assistente IA', icone: '🤖', badge: 'NOVO' },
   { id: 'relatorios', label: 'Relatórios', icone: '📑' },
   { id: 'configuracoes', label: 'Configurações', icone: '⚙️' },
   { id: 'ajuda', label: 'Ajuda', icone: '❓' },
 ];
+
+function formatarCpfMascarado(cpf?: string): string | null {
+  if (!cpf) return null;
+  const digitos = cpf.replace(/\D/g, '');
+  if (digitos.length !== 11) return cpf.trim() || null;
+  return `***.${digitos.slice(3, 6)}.${digitos.slice(6, 9)}-**`;
+}
+
+function obterIdentificadorVinculo(usuario: UsuarioLogado | null): string | null {
+  if (!usuario) return null;
+  if (usuario.email?.trim()) return usuario.email.trim();
+  if (usuario.username?.trim()) return `@${usuario.username.trim().replace(/^@/, '')}`;
+  const cpfFormatado = formatarCpfMascarado(usuario.cpf);
+  if (cpfFormatado) return `CPF ${cpfFormatado}`;
+  if (usuario.id !== undefined) return `ID #${usuario.id}`;
+  return null;
+}
 
 function EmbrapaLogoProvisorio() {
   return (
@@ -107,7 +127,13 @@ export function MainLayout({
   }, [menuPerfilAberto]);
 
   const estaLogado = Boolean(usuario);
-  const nomeExibicao = usuario?.nome?.trim() || 'Visitante';
+  const identificadorVinculo = obterIdentificadorVinculo(usuario);
+  const cpfMascarado = formatarCpfMascarado(usuario?.cpf);
+  const nomeExibicao =
+    usuario?.nome?.trim() ||
+    usuario?.username?.trim() ||
+    usuario?.email?.trim() ||
+    'Visitante';
 
   const perfilExibicao = !estaLogado
     ? 'Sessão não iniciada'
@@ -117,16 +143,19 @@ export function MainLayout({
         ? 'Curador(a)'
         : usuario?.perfil === 'COLABORADOR'
           ? 'Colaborador(a)'
-          : 'Pesquisador(a)';
+          : usuario?.perfil === 'CONSULTA'
+            ? 'Consulta / Consultor(a)'
+            : 'Pesquisador(a)';
 
   const iniciais = estaLogado
     ? nomeExibicao
+        .replace(/^@/, '')
         .split(/\s+/)
         .filter(Boolean)
         .slice(0, 2)
         .map((p) => p[0])
         .join('')
-        .toUpperCase()
+        .toUpperCase() || 'BH'
     : 'BH';
 
   function handleBuscaSubmit(event: FormEvent<HTMLFormElement>) {
@@ -196,7 +225,7 @@ export function MainLayout({
         </div>
 
         <div className="bh-sidebar-status">
-          <p className="bh-status-label">Conectado com:</p>
+          <p className="bh-status-label">Vínculo da sessão:</p>
 
           <p className="bh-status-connection">
             <span
@@ -205,16 +234,22 @@ export function MainLayout({
               }`}
             />
             <span className="bh-status-text">
-              {estaLogado ? 'Conta Embrapa' : 'Aguardando autenticação'}
+              {estaLogado ? perfilExibicao : 'Aguardando autenticação'}
             </span>
           </p>
 
-          {estaLogado && usuario?.email && (
-            <p className="bh-status-email">{usuario.email}</p>
+          {estaLogado && identificadorVinculo && (
+            <p className="bh-status-email">{identificadorVinculo}</p>
+          )}
+
+          {estaLogado && usuario?.username && usuario?.email && (
+            <p className="bh-status-email">@{usuario.username.replace(/^@/, '')}</p>
           )}
 
           <div className="bh-status-meta">
-            Último acesso: 14/05/2025 - 16:32
+            {usuario?.ultimoAcesso
+              ? `Último acesso: ${usuario.ultimoAcesso}`
+              : 'Sessão ativa · Perfil vinculado'}
           </div>
         </div>
       </aside>
@@ -224,7 +259,9 @@ export function MainLayout({
           <div className="bh-topbar-heading">
             <h1 className="bh-topbar-title">BAG &amp; Herbário Inteligente</h1>
             <p className="bh-topbar-subtitle">
-              Gestão, Pesquisa e Inteligência Documental Científica
+              {estaLogado && identificadorVinculo
+                ? `Perfil: ${perfilExibicao} · ${identificadorVinculo}`
+                : 'Gestão, Pesquisa e Inteligência Documental Científica'}
             </p>
           </div>
 
@@ -301,7 +338,9 @@ export function MainLayout({
 
                 <div className="bh-profile-meta">
                   <p className="bh-profile-name">{nomeExibicao}</p>
-                  <p className="bh-profile-role">{perfilExibicao}</p>
+                  <p className="bh-profile-role">
+                    {identificadorVinculo || perfilExibicao}
+                  </p>
                 </div>
 
                 {estaLogado && <span className="bh-profile-caret">▾</span>}
@@ -314,6 +353,14 @@ export function MainLayout({
                     <p className="bh-profile-menu-role">{perfilExibicao}</p>
                     {usuario?.email && (
                       <p className="bh-profile-menu-email">{usuario.email}</p>
+                    )}
+                    {usuario?.username && (
+                      <p className="bh-profile-menu-unit">
+                        @{usuario.username.replace(/^@/, '')}
+                      </p>
+                    )}
+                    {cpfMascarado && (
+                      <p className="bh-profile-menu-unit">CPF: {cpfMascarado}</p>
                     )}
                     {usuario?.unidade && (
                       <p className="bh-profile-menu-unit">{usuario.unidade}</p>
@@ -367,7 +414,11 @@ export function MainLayout({
 
         <footer className="bh-footer">
           <span>BAG &amp; Herbário Inteligente · Gestão Científica</span>
-          <span>Acervo Digital · BAG &amp; Herbário</span>
+          <span>
+            {estaLogado && identificadorVinculo
+              ? `Vinculado a: ${identificadorVinculo}`
+              : 'Acervo Digital · BAG & Herbário'}
+          </span>
         </footer>
       </div>
     </div>

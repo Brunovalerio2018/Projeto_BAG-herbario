@@ -9,7 +9,7 @@ import { JwtAuthGuard } from './jwt-auth.guard';
 import { JwtStrategy } from './jwt.strategy';
 
 import { AuthService } from './auth.services';
-import { UsuariosModule } from '../usuarios/usuarios.modele';
+import { UsuariosModule } from '../usuarios/usuarios.module';
 
 @Module({
   imports: [

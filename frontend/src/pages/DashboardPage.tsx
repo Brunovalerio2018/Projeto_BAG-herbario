@@ -1,5 +1,12 @@
-import { type FormEvent, useState } from 'react';
-import { type ModuloAtivo } from '../types/herbario';
+import { type FormEvent, useEffect, useMemo, useState } from 'react';
+import api from '../config/api';
+import {
+  analyticsService,
+  type DashboardResumoApi,
+} from '../services/analytics.service';
+import { usuariosService } from '../services/usuarios.service';
+import type { ModuloAtivo, UsuarioAutenticado } from '../types/herbario';
+import { DashboardGraficos } from './DashboardGraficos';
 
 type AbaPlanta =
   | 'geral'
@@ -9,8 +16,49 @@ type AbaPlanta =
   | 'relacionamentos'
   | 'historico';
 
+export interface PlantaApiItem {
+  id: number;
+  codigo?: string;
+  status?: string;
+  visibilidade?: 'PUBLICO' | 'INTERNO' | 'RESTRITO' | string;
+  collectionId?: number | null;
+  taxonomyId?: number | null;
+  responsavelId?: number | null;
+  usuarioId?: number | null;
+  createdById?: number | null;
+  responsavelEmail?: string | null;
+  responsavelCpf?: string | null;
+  responsavelUsername?: string | null;
+  genetica?: {
+    dnaResumo?: string;
+    genoma?: string;
+    marcadores?: string[];
+    variabilidade?: string;
+    distribuicao?: string;
+  } | null;
+  taxonomy?: {
+    nomeCientifico?: string;
+    nomePopular?: string;
+    familia?: string;
+  } | null;
+  collection?: {
+    nome?: string;
+  } | null;
+  responsavel?: {
+    nome?: string;
+    email?: string;
+    cpf?: string;
+    username?: string;
+  } | null;
+}
+
 interface DashboardPageProps {
   termoBusca?: string;
+  usuario?: (UsuarioAutenticado & {
+    cpf?: string;
+    username?: string;
+    unidade?: string;
+  }) | null;
   onSelecionarModulo?: (modulo: ModuloAtivo) => void;
 }
 
@@ -21,40 +69,13 @@ interface MensagemChat {
   hora: string;
 }
 
-const KPIS = [
-  {
-    label: 'Plantas Registradas',
-    valor: '12.458',
-    icone: '🌿',
-    tom: 'text-emerald-700 bg-emerald-50 border-emerald-100',
-  },
-  {
-    label: 'Documentos Cadastrados',
-    valor: '24.893',
-    icone: '📄',
-    tom: 'text-emerald-700 bg-emerald-50 border-emerald-100',
-  },
-  {
-    label: 'Fotos e Imagens',
-    valor: '18.732',
-    icone: '🖼️',
-    tom: 'text-teal-700 bg-teal-50 border-teal-100',
-  },
-  {
-    label: 'Acessos do BAG',
-    valor: '6.215',
-    icone: '🧬',
-    tom: 'text-amber-700 bg-amber-50 border-amber-100',
-  },
-  {
-    label: 'Pesquisadores',
-    valor: '147',
-    icone: '👥',
-    tom: 'text-green-800 bg-green-100/80 border-green-200',
-  },
-];
+interface LinhaFicha {
+  campo: string;
+  valor: string;
+  italico?: boolean;
+}
 
-const FICHA_PLANTA = [
+const FICHA_PADRAO: LinhaFicha[] = [
   { campo: 'Nome Científico', valor: 'Paspalum notatum Flüggé', italico: true },
   { campo: 'Nome Popular', valor: 'Grama-forquilha' },
   { campo: 'Família', valor: 'Poaceae' },
@@ -64,6 +85,20 @@ const FICHA_PLANTA = [
   { campo: 'Data do Registro', valor: '15/08/2020' },
   { campo: 'Local de Coleta', valor: 'Bagé - RS' },
   { campo: 'Coordenadas', valor: '-31.3297, -54.1056' },
+];
+
+const VARIABILIDADE_PADRAO = [
+  { periodo: '2019', indice: 38 },
+  { periodo: '2020', indice: 52 },
+  { periodo: '2021', indice: 68 },
+  { periodo: '2022', indice: 77 },
+  { periodo: '2023', indice: 85 },
+];
+
+const MARCADORES_PADRAO = [
+  { nome: 'SSR', valor: 45, cor: '#10b981' },
+  { nome: 'SNP', valor: 35, cor: '#0284c7' },
+  { nome: 'Outros', valor: 20, cor: '#8b5cf6' },
 ];
 
 const ARQUIVOS_RELACIONADOS = [
@@ -164,30 +199,30 @@ const RESUMO_ABAS: Record<
   { titulo: string; descricao: string; modulo: ModuloAtivo; acao: string }
 > = {
   documentos: {
-    titulo: 'Documentos Vinculados (12)',
+    titulo: 'Documentos Vinculados',
     descricao:
-      'Fichas de identificação, relatórios técnicos, artigos e documentos digitalizados associados ao acesso BRA-4587.',
+      'Fichas de identificação, relatórios técnicos, artigos e documentos digitalizados associados ao registro selecionado.',
     modulo: 'documentos',
     acao: 'Abrir Central de Documentos →',
   },
   fotos: {
-    titulo: 'Fotografias do Espécime (18)',
+    titulo: 'Fotografias do Espécime',
     descricao:
-      'Imagens de campo, inflorescências, folhas, sementes e exsicatas vinculadas à Paspalum notatum.',
+      'Imagens de campo, inflorescências, folhas, sementes e exsicatas vinculadas à planta.',
     modulo: 'fotografias',
     acao: 'Abrir Galeria de Fotografias →',
   },
   coletas: {
-    titulo: 'Registros de Coleta (3)',
+    titulo: 'Registros de Coleta',
     descricao:
-      'Eventos de coleta georreferenciados em Bagé - RS (-31.3297, -54.1056) com responsáveis e datas.',
-    modulo: 'pesquisa',
+      'Eventos de coleta georreferenciados com responsáveis, datas e coordenadas.',
+    modulo: 'pesquisa-avancada',
     acao: 'Consultar Coletas na Pesquisa Avançada →',
   },
   relacionamentos: {
     titulo: 'Relacionamentos Taxonômicos e BAG',
     descricao:
-      'Vínculos entre acesso BRA-4587, família Poaceae, coleção BAG de Forrageiras e exsicatas do Herbário.',
+      'Vínculos entre acesso, taxonomia, coleção do BAG e registros do Herbário.',
     modulo: 'bag',
     acao: 'Ver Detalhes no BAG →',
   },
@@ -200,8 +235,64 @@ const RESUMO_ABAS: Record<
   },
 };
 
+function normalizarCpf(cpf?: string | null): string {
+  return (cpf ?? '').replace(/\D/g, '');
+}
+
+function pertenceAoUsuario(
+  planta: PlantaApiItem,
+  usuario?: DashboardPageProps['usuario'],
+): boolean {
+  if (!usuario) return false;
+
+  if (
+    usuario.id !== undefined &&
+    (planta.responsavelId === usuario.id ||
+      planta.usuarioId === usuario.id ||
+      planta.createdById === usuario.id)
+  ) {
+    return true;
+  }
+
+  const emailUser = usuario.email?.trim().toLowerCase();
+  const emailPlanta = (
+    planta.responsavelEmail ??
+    planta.responsavel?.email ??
+    ''
+  )
+    .trim()
+    .toLowerCase();
+  if (emailUser && emailPlanta && emailUser === emailPlanta) {
+    return true;
+  }
+
+  const cpfUser = normalizarCpf(usuario.cpf);
+  const cpfPlanta = normalizarCpf(
+    planta.responsavelCpf ?? planta.responsavel?.cpf,
+  );
+  if (cpfUser && cpfPlanta && cpfUser === cpfPlanta) {
+    return true;
+  }
+
+  const userName = usuario.username?.trim().replace(/^@/, '').toLowerCase();
+  const plantaUser = (
+    planta.responsavelUsername ??
+    planta.responsavel?.username ??
+    ''
+  )
+    .trim()
+    .replace(/^@/, '')
+    .toLowerCase();
+  if (userName && plantaUser && userName === plantaUser) {
+    return true;
+  }
+
+  return false;
+}
+
 export function DashboardPage({
   termoBusca = '',
+  usuario: usuarioProp = null,
   onSelecionarModulo,
 }: DashboardPageProps) {
   const [abaAtiva, setAbaAtiva] = useState<AbaPlanta>('geral');
@@ -210,6 +301,216 @@ export function DashboardPage({
   const [ampliarImagem, setAmpliarImagem] = useState(false);
   const [menuMaisAberto, setMenuMaisAberto] = useState(false);
   const [feedbackAcao, setFeedbackAcao] = useState('');
+
+  const [usuarioSessao, setUsuarioSessao] =
+    useState<DashboardPageProps['usuario']>(usuarioProp);
+  const [resumoAnalytics, setResumoAnalytics] =
+    useState<DashboardResumoApi | null>(null);
+  const [plantasApi, setPlantasApi] = useState<PlantaApiItem[]>([]);
+  const [totalUsuariosApi, setTotalUsuariosApi] = useState<number | null>(null);
+  const [plantaAtivaId, setPlantaAtivaId] = useState<number | null>(null);
+
+  useEffect(() => {
+    if (usuarioProp) {
+      setUsuarioSessao(usuarioProp);
+    }
+  }, [usuarioProp]);
+
+  useEffect(() => {
+    let ativo = true;
+
+    async function carregarDadosIntegrados() {
+      let userAtual = usuarioProp;
+
+      if (!userAtual) {
+        try {
+          userAtual = await usuariosService.me();
+          if (ativo) setUsuarioSessao(userAtual);
+        } catch {
+          // Mantém null se não houver sessão em /auth/me
+        }
+      }
+
+      try {
+        const resumo = await analyticsService.obterDashboard();
+        if (ativo && resumo) {
+          setResumoAnalytics(resumo);
+        }
+      } catch {
+        if (ativo) setResumoAnalytics(null);
+      }
+
+      try {
+        const { data } = await api.get<PlantaApiItem[]>('/plants');
+        if (ativo && Array.isArray(data)) {
+          setPlantasApi(data);
+          if (data.length > 0) {
+            const vinculada = userAtual
+              ? data.find((p) => pertenceAoUsuario(p, userAtual))
+              : undefined;
+            setPlantaAtivaId((prev) => prev ?? vinculada?.id ?? data[0].id);
+          }
+        }
+      } catch {
+        if (ativo) setPlantasApi([]);
+      }
+
+      try {
+        const listaUsuarios = await usuariosService.listar();
+        if (ativo && Array.isArray(listaUsuarios)) {
+          setTotalUsuariosApi(listaUsuarios.length);
+        }
+      } catch {
+        if (ativo) setTotalUsuariosApi(null);
+      }
+    }
+
+    carregarDadosIntegrados();
+    return () => {
+      ativo = false;
+    };
+  }, [usuarioProp]);
+
+  const minhasPlantas = useMemo(() => {
+    if (!usuarioSessao) return plantasApi;
+    const filtradas = plantasApi.filter((p) =>
+      pertenceAoUsuario(p, usuarioSessao),
+    );
+    return filtradas.length > 0 ? filtradas : plantasApi;
+  }, [plantasApi, usuarioSessao]);
+
+  const plantaSelecionada = useMemo(() => {
+    if (!plantasApi.length) return null;
+    return (
+      plantasApi.find((p) => p.id === plantaAtivaId) ??
+      minhasPlantas[0] ??
+      plantasApi[0]
+    );
+  }, [plantasApi, minhasPlantas, plantaAtivaId]);
+
+  const fichaExibida = useMemo<LinhaFicha[]>(() => {
+    if (!plantaSelecionada) return FICHA_PADRAO;
+
+    const responsavelNome =
+      plantaSelecionada.responsavel?.nome ||
+      usuarioSessao?.nome ||
+      'Ana Cristina Mazzocato';
+
+    return [
+      {
+        campo: 'Nome Científico',
+        valor:
+          plantaSelecionada.taxonomy?.nomeCientifico ||
+          'Paspalum notatum Flüggé',
+        italico: true,
+      },
+      {
+        campo: 'Nome Popular',
+        valor: plantaSelecionada.taxonomy?.nomePopular || 'Grama-forquilha',
+      },
+      {
+        campo: 'Família',
+        valor: plantaSelecionada.taxonomy?.familia || 'Poaceae',
+      },
+      {
+        campo: 'Coleção',
+        valor: plantaSelecionada.collection?.nome || 'BAG de Forrageiras',
+      },
+      {
+        campo: 'Código de Acesso',
+        valor: plantaSelecionada.codigo || `PLT-${plantaSelecionada.id}`,
+      },
+      {
+        campo: 'Responsável',
+        valor: responsavelNome,
+      },
+      {
+        campo: 'Data do Registro',
+        valor: '15/08/2020',
+      },
+      {
+        campo: 'Local de Coleta',
+        valor: 'Bagé - RS',
+      },
+      {
+        campo: 'Coordenadas',
+        valor: '-31.3297, -54.1056',
+      },
+    ];
+  }, [plantaSelecionada, usuarioSessao]);
+
+  const kpis = useMemo(() => {
+    const apiKpis = resumoAnalytics?.kpis;
+    const plantasCount =
+      plantasApi.length > 0
+        ? plantasApi.length
+        : apiKpis && apiKpis.plantasRegistradas > 0
+          ? apiKpis.plantasRegistradas
+          : null;
+
+    const bagCount =
+      minhasPlantas.length > 0
+        ? minhasPlantas.length
+        : apiKpis && apiKpis.acessosBag > 0
+          ? apiKpis.acessosBag
+          : null;
+
+    const usersCount =
+      totalUsuariosApi !== null
+        ? totalUsuariosApi
+        : apiKpis && apiKpis.pesquisadores > 0
+          ? apiKpis.pesquisadores
+          : null;
+
+    return [
+      {
+        label: 'Plantas Registradas',
+        valor: plantasCount !== null ? String(plantasCount) : '12.458',
+        icone: '🌿',
+        tom: 'text-emerald-700 bg-emerald-50 border-emerald-100',
+      },
+      {
+        label: 'Documentos Cadastrados',
+        valor:
+          apiKpis && apiKpis.documentosCatalogados > 0
+            ? String(apiKpis.documentosCatalogados)
+            : '24.893',
+        icone: '📄',
+        tom: 'text-emerald-700 bg-emerald-50 border-emerald-100',
+      },
+      {
+        label: 'Fotos e Imagens',
+        valor:
+          apiKpis && apiKpis.fotosImagens > 0
+            ? String(apiKpis.fotosImagens)
+            : '18.732',
+        icone: '🖼️',
+        tom: 'text-teal-700 bg-teal-50 border-teal-100',
+      },
+      {
+        label: 'Acessos do BAG',
+        valor: bagCount !== null ? String(bagCount) : '6.215',
+        icone: '🧬',
+        tom: 'text-amber-700 bg-amber-50 border-amber-100',
+      },
+      {
+        label: 'Pesquisadores',
+        valor: usersCount !== null ? String(usersCount) : '147',
+        icone: '👥',
+        tom: 'text-green-800 bg-green-100/80 border-green-200',
+      },
+    ];
+  }, [resumoAnalytics, plantasApi.length, minhasPlantas.length, totalUsuariosApi]);
+
+  const variabilidadeGrafico =
+    resumoAnalytics?.variabilidadeGenetica?.length
+      ? resumoAnalytics.variabilidadeGenetica
+      : VARIABILIDADE_PADRAO;
+
+  const marcadoresGrafico =
+    resumoAnalytics?.distribuicaoMarcadores?.length
+      ? resumoAnalytics.distribuicaoMarcadores
+      : MARCADORES_PADRAO;
 
   const mensagensChat = [...MENSAGENS_INICIAIS, ...mensagensExtra];
 
@@ -228,6 +529,8 @@ export function DashboardPage({
       minute: '2-digit',
     });
 
+    const codigoRef = plantaSelecionada?.codigo || 'BRA-4587';
+
     setMensagensExtra((prev) => [
       ...prev,
       {
@@ -239,12 +542,16 @@ export function DashboardPage({
       {
         id: `${Date.now()}-a`,
         autor: 'assistente',
-        texto: `Consulta registrada para "${texto}" no acervo de Paspalum notatum (BRA-4587). Abra o módulo Assistente IA para histórico completo.`,
+        texto: `Consulta registrada para "${texto}" no acervo (${codigoRef}). Abra o módulo Assistente IA para histórico completo.`,
         hora: horaAtual,
       },
     ]);
     setPerguntaIa('');
   }
+
+  const codigoDestaque = plantaSelecionada?.codigo || 'BRA-4587';
+  const nomeCientificoDestaque =
+    plantaSelecionada?.taxonomy?.nomeCientifico || 'Paspalum notatum';
 
   return (
     <div className="space-y-3.5">
@@ -258,7 +565,7 @@ export function DashboardPage({
           </span>
           <button
             type="button"
-            onClick={() => navegar('pesquisa')}
+            onClick={() => navegar('pesquisa-avancada')}
             className="text-[var(--bh-brand-accent)] font-semibold hover:underline cursor-pointer"
           >
             Abrir na Pesquisa Avançada →
@@ -284,7 +591,7 @@ export function DashboardPage({
         aria-label="Indicadores gerais"
         className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-3"
       >
-        {KPIS.map((item) => (
+        {kpis.map((item) => (
           <div key={item.label} className="bh-kpi-card">
             <div
               className={`w-11 h-11 rounded-xl border flex items-center justify-center text-xl shrink-0 ${item.tom}`}
@@ -309,13 +616,30 @@ export function DashboardPage({
           {/* Card Detalhes da Planta */}
           <div className="bh-panel p-4">
             <div className="flex flex-wrap items-center justify-between gap-2 pb-3 mb-3.5 border-b border-[var(--bh-border-subtle)]">
-              <div className="flex items-center gap-2">
+              <div className="flex items-center gap-2 flex-wrap">
                 <span className="text-[var(--bh-brand-accent)] text-base">
                   🌱
                 </span>
                 <h2 className="text-base font-bold text-[var(--bh-text-primary)]">
                   Detalhes da Planta
                 </h2>
+                {plantasApi.length > 1 && (
+                  <select
+                    aria-label="Selecionar planta"
+                    value={plantaSelecionada?.id ?? ''}
+                    onChange={(e) => setPlantaAtivaId(Number(e.target.value))}
+                    className="bh-select !w-auto !min-h-[2rem] !py-1 !text-xs"
+                  >
+                    {plantasApi.map((p) => (
+                      <option key={p.id} value={p.id}>
+                        {p.codigo || `Planta #${p.id}`}
+                        {p.taxonomy?.nomeCientifico
+                          ? ` — ${p.taxonomy.nomeCientifico}`
+                          : ''}
+                      </option>
+                    ))}
+                  </select>
+                )}
               </div>
 
               <div className="relative flex flex-wrap items-center gap-2 text-xs font-semibold">
@@ -329,7 +653,7 @@ export function DashboardPage({
                 <button
                   type="button"
                   onClick={() => window.print()}
-                  className="bh-btn bh-btn-sm bh-btn-info"
+                  className="bh-btn bh-btn-sm bh-btn-secondary"
                 >
                   🖨 Imprimir
                 </button>
@@ -337,11 +661,11 @@ export function DashboardPage({
                   type="button"
                   onClick={() => {
                     setFeedbackAcao(
-                      'Preparando exportação em PDF da ficha de Paspalum notatum (BRA-4587)...',
+                      `Preparando exportação em PDF da ficha de ${nomeCientificoDestaque} (${codigoDestaque})...`,
                     );
                     navegar('planilhas');
                   }}
-                  className="bh-btn bh-btn-sm bh-btn-info"
+                  className="bh-btn bh-btn-sm bh-btn-secondary"
                 >
                   ⬇ Baixar PDF
                 </button>
@@ -397,7 +721,7 @@ export function DashboardPage({
                       Espécime em Destaque
                     </span>
                     <span className="italic text-[11px] text-emerald-200 mt-0.5">
-                      Paspalum notatum • BRA-4587
+                      {nomeCientificoDestaque} • {codigoDestaque}
                     </span>
                   </div>
                   <button
@@ -412,7 +736,7 @@ export function DashboardPage({
 
               {/* Tabela de atributos da planta */}
               <div className="lg:col-span-4 divide-y divide-slate-100 text-xs">
-                {FICHA_PLANTA.map((linha) => (
+                {fichaExibida.map((linha) => (
                   <div
                     key={linha.campo}
                     className="py-1.5 flex items-baseline justify-between gap-2"
@@ -434,12 +758,12 @@ export function DashboardPage({
                     Status:
                   </span>
                   <span className="px-2 py-0.5 rounded bg-emerald-100 text-emerald-800 font-semibold text-[11px]">
-                    Ativo
+                    {plantaSelecionada?.status || 'Ativo'}
                   </span>
                 </div>
               </div>
 
-              {/* Arquivos Relacionados (12) */}
+              {/* Arquivos Relacionados */}
               <div className="lg:col-span-4 bg-[var(--bh-bg-subtle)] border border-[var(--bh-border-subtle)] rounded-xl p-3">
                 <div className="flex items-center justify-between mb-2.5">
                   <h3 className="text-xs font-bold text-[var(--bh-text-primary)] flex items-center gap-1.5">
@@ -484,6 +808,13 @@ export function DashboardPage({
               </div>
             </div>
           </div>
+
+          {/* Gráficos de Análises Genéticas (Linha + Rosca) */}
+          <DashboardGraficos
+            variabilidade={variabilidadeGrafico}
+            marcadores={marcadoresGrafico}
+            onVerMais={() => navegar('relatorios')}
+          />
 
           {/* Card de Abas + Linha do Tempo / Mapa de Coleta / Planilhas Oficiais */}
           <div className="bh-panel p-4 flex-1 flex flex-col justify-between">
@@ -564,7 +895,7 @@ export function DashboardPage({
                   </div>
                   <button
                     type="button"
-                    onClick={() => navegar('pesquisa')}
+                    onClick={() => navegar('pesquisa-avancada')}
                     className="mt-2.5 text-[11px] font-semibold text-[var(--bh-brand-accent)] hover:underline text-left cursor-pointer"
                   >
                     Ver coordenadas na pesquisa →
@@ -652,7 +983,7 @@ export function DashboardPage({
 
               <button
                 type="button"
-                onClick={() => navegar('assistente')}
+                onClick={() => navegar('assistente-ia')}
                 className="text-[11px] font-semibold text-[var(--bh-brand-accent)] hover:underline cursor-pointer"
               >
                 Expandir
