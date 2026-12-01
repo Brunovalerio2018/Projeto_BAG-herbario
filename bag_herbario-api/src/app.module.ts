@@ -7,9 +7,17 @@ import { CorsMiddleware } from './middleware/cors.middleware';
 import { LogMiddleware } from './middleware/log.middleware';
 import { DatabaseModule } from './db/db.models';
 import { UsuariosModule } from './usuarios/usuarios.modele';
+import { TaxonomiesModule } from './modules/taxonomies/taxonomies.module';
+import { CollectionsModule } from './modules/collections/collections.module';
+import { AccessionsModule } from './modules/accessions/accessions.module';
+import { CollectsModule } from './modules/collects/collects.module';
+import { ResearchersModule } from './modules/researchers/researchers.module';
+import { PhotosModule } from './modules/photos/photos.module';
+import { DocumentTemplatesModule } from './modules/document-templates/document-templates.module';
+import { DashboardModule } from './modules/dashboard/dashboard.module';
 
 @Module({
-  imports: [DatabaseModule, UsuariosModule, AuthModule],
+  imports: [DatabaseModule, UsuariosModule, AuthModule, TaxonomiesModule, CollectionsModule, AccessionsModule, CollectsModule, ResearchersModule, PhotosModule, DocumentTemplatesModule, DashboardModule],
   controllers: [AppController],
   providers: [AppService],
 })
